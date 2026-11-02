@@ -288,6 +288,7 @@ run_on_sdcard()
 {
 
 	# Lack of quotes allows for redirections and pipes easily.
-	chroot "${SDCARD}" /bin/bash -c "${@}" >> "${DEST}"/${LOG_SUBPATH}/install.log
+	# stderr 一并落日志, 避免直接漏到控制台
+	chroot "${SDCARD}" /bin/bash -c "${@}" >> "${DEST}"/${LOG_SUBPATH}/install.log 2>&1
 
 }

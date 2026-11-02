@@ -388,6 +388,52 @@ prepare_board() {
 			/usr/bin/brcm_patchram_plus --enable_hci --no2bytes --tosleep 200000 \
 				--baudrate 1500000 --patchram /lib/firmware/BCM4345C5.hcd /dev/ttyAS1 &
 			;;
+		orangepiaifly)
+			version=$(uname -r)
+			cd /lib/modules/${version}/hi3403_mpp_ko
+			bash load_hi3403 -i
+			if [[ ${BUILD_DESKTOP} == "yes" ]]; then
+				sleep 2
+				# QUICK_EXIT: 收到 SIGTERM 直接退出,避免 systemd 关机在 finalization 等满超时
+				# GFBG_CAMERA: gfbg 进程内嵌双摄相机桥接(每个座 -> NV12+BGRx 各一个设备, video8~11),
+				#              VB 单持有者约束下桌面与预览并存的唯一路径
+				# GFBG_CAMERA_SNS: sc4336 冷启动 i2c 不应答(无源振荡器), 探测失败的座按此型号
+				#                  强制 init; 双 imx219 时探测全部成功, 此 env 无副作用
+				# (v4l2loopback 模块由板级 MODULES_CURRENT -> /etc/modules + /etc/modprobe.d 标准机制加载)
+				GFBG_QUICK_EXIT=1 GFBG_CAMERA=1 GFBG_CAMERA_SNS=sc4336 sample_gfbg 0 0 0 >/dev/null 2>&1 &
+				# 起 lightdm 前等 fb0 双条件就绪:
+				# 1) 格式 32bpp —— 旧 gfbg 驱动首个 open 默认 4K RGB555 16bpp, Xorg 抢在
+				#    sample_gfbg 的 FBIOPUT 之前 open 会按错误格式固化整个桌面(拉伸+红绿
+				#    阴影); 开机高负载下 sample 初始化可达十几秒, 固定 sleep 不可靠.
+				#    新驱动(gfbg 首个 open 即 1080p ARGB8888)下格式天然正确.
+				# 2) fb0 可打开 —— gfbg open 依赖 VO dev 使能(sample 完成 sys_init+start_vo
+				#    之前 open 报 EPERM), 格式对但 VO 未使能时 Xorg 起不来.
+				# dd 打开一次读 4 字节做探测: sample 持有 fb0 期间 ref>=1, 该 open/close
+				# 不触发 0->1 重置, 无副作用. 30s 超时兜底起 lightdm(lightdm 自身会重试
+				# 拉起 Xorg), 避免 sample 异常时桌面永不启动
+				for _i in $(seq 1 30); do
+					[[ $(cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null) == "32" ]] || { sleep 1; continue; }
+					dd if=/dev/fb0 of=/dev/null bs=4 count=1 2>/dev/null && break
+					sleep 1
+				done
+				systemctl start lightdm.service
+			fi
+
+			devmem2 0x102f00cc w 0x1200
+			devmem2 0x102f00d0 w 0x1200
+			devmem2 0x102f00d4 w 0x1200
+			devmem2 0x102f0060 w 0x1151
+			devmem2 0x102f0064 w 0x1151
+			devmem2 0x102f0068 w 0x1200
+			devmem2 0x102f006c w 0x1151
+			if [[ ! -d /sys/class/gpio/gpio73/ ]]; then
+			        echo 73 > /sys/class/gpio/export
+			fi
+			echo out > /sys/class/gpio/gpio73/direction
+			echo 0 > /sys/class/gpio/gpio73/value
+			echo 1 > /sys/class/gpio/gpio73/value
+			brcm_patchram_plus -d --enable_hci --no2bytes --use_baudrate_for_download --tosleep 200000 --baudrate 115200 --patchram /lib/firmware/brcm/BCM4345C5.hcd /dev/ttyAMA1 &
+			;;
 		orangepicm4|orangepi3b)
 			echo host > /sys/devices/platform/fe8a0000.usb2-phy/otg_mode
 			if [[ -c /dev/mpp_service ]]; then

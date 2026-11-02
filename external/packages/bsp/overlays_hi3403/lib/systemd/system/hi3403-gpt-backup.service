@@ -1,0 +1,11 @@
+[Unit]
+Description=hi3403 GPT table fix for SPI-boot data disks
+# resize2fs 扩满 rootfs 后盘尾 33 扇区可能被文件系统占用，在其后补全 GPT
+After=orangepi-resize-filesystem.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/orangepi/hi3403-gpt-backup.sh
+
+[Install]
+WantedBy=multi-user.target

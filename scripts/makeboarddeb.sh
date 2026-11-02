@@ -298,6 +298,7 @@ create_board_package()
 	INITRD_ARCH=${INITRD_ARCH}
 	KERNEL_IMAGE_TYPE=${KERNEL_IMAGE_TYPE}
 	BRANCH=${BRANCH}
+	BUILD_DESKTOP=${BUILD_DESKTOP}
 	EOF
 
 	# this is required for NFS boot to prevent deconfiguring the network on shutdown

@@ -409,17 +409,17 @@ POST_INSTALL_KERNEL_DEBS
 	fi
 
 	# install orangepi-zsh
-	if [[ "${PACKAGE_LIST_RM}" != *orangepi-zsh* ]]; then
-		if [[ "${REPOSITORY_INSTALL}" != *orangepi-zsh* ]]; then
-			if [[ $BUILD_MINIMAL != yes ]]; then
-				install_deb_chroot "${DEB_STORAGE}/orangepi-zsh_${REVISION}_all.deb"
-			fi
-		else
-			if [[ $BUILD_MINIMAL != yes ]]; then
-				install_deb_chroot "orangepi-zsh" "remote"
-			fi
-		fi
-	fi
+	#if [[ "${PACKAGE_LIST_RM}" != *orangepi-zsh* ]]; then
+	#	if [[ "${REPOSITORY_INSTALL}" != *orangepi-zsh* ]]; then
+	#		if [[ $BUILD_MINIMAL != yes ]]; then
+	#			install_deb_chroot "${DEB_STORAGE}/orangepi-zsh_${REVISION}_all.deb"
+	#		fi
+	#	else
+	#		if [[ $BUILD_MINIMAL != yes ]]; then
+	#			install_deb_chroot "orangepi-zsh" "remote"
+	#		fi
+	#	fi
+	#fi
 
 	# install plymouth-theme-orangepi
 	if [[ $PLYMOUTH == yes && $BUILD_DESKTOP == yes && $RELEASE != buster ]]; then
@@ -1097,6 +1097,7 @@ install_opi_specific()
 	INITRD_ARCH=${INITRD_ARCH}
 	KERNEL_IMAGE_TYPE=${KERNEL_IMAGE_TYPE}
 	BRANCH=${BRANCH}
+	BUILD_DESKTOP=${BUILD_DESKTOP}
 	EOF
 
 	install -d "${SDCARD}/etc/initramfs/post-update.d/"

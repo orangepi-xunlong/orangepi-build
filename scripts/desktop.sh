@@ -147,7 +147,10 @@ create_bsp_desktop_package ()
 
 	copy_all_packages_files_for "bsp-desktop"
 
-	# set up control file
+	# set up control file.  NOTE: no comment lines allowed inside a deb
+	# control file; Replaces lets board overlays shipped via
+	# _packages/bsp-desktop overwrite files also present in the desktop
+	# meta package (e.g. the xfce4-power-manager skel xml).
 	cat <<-EOF > "${destination}"/DEBIAN/control
 	Package: orangepi-bsp-desktop-${BOARD}
 	Version: $REVISION
@@ -158,6 +161,7 @@ create_bsp_desktop_package ()
 	Priority: optional
 	Provides: orangepi-bsp-desktop, orangepi-bsp-desktop-${BOARD}
 	Depends: ${BSP_CLI_PACKAGE_NAME}
+	Replaces: ${CHOSEN_DESKTOP}
 	Description: Orange Pi Board Specific Packages for desktop users using $ARCH ${BOARD} machines
 	EOF
 

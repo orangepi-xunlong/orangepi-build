@@ -191,12 +191,49 @@ compile_uboot()
 		# create patch for manual source changes
 		[[ $CREATE_PATCHES == yes ]] && userpatch_create "u-boot"
 
-		if [[ -n $ATFSOURCE ]]; then
+		if [[ -n $ATFSOURCE ]] && [[ $BOARDFAMILY != hi3403 ]]; then
 			cp -Rv "${atftempdir}"/*.bin .
 			rm -rf "${atftempdir}"
 		fi
 
+		if [[ $BOARDFAMILY == hi3403 ]]; then
+			HITOOL="${EXTER}/cache/sources/hi3403-tools/tools/pc"
+			# DDR 寄存器表不再按 MEM_SIZE 分 4G/8G 两份：4G/8G 两份 xlsm 全部
+			# 配置表逐单元格比对仅 DMC CFG_RNKVOL/RNKVOL2（行地址宽度
+			# 17bit vs 16bit，0x162/0x152）有差异，故统一固定用 8G 表——
+			# 4G 板上最高行地址位（系统 bit32）被颗粒忽略，训练照常通过，
+			# U-Boot is_ddr_8gb() 运行时识别实际容量并限缩 boot_mem。
+			# 表源为 uboot_tools/ss928v100_reg_info.bin（regbin 产物，git 外
+			# 且被 .gitignore 忽略，hi3403-tools 重检出即丢）；缺失时用仓库
+			# 自带的 regbin-v1.0.2.tgz（无头 CLI，实测可用）从
+			# OPi_AiFly_10L_LPDDR4x_3733M-8GB_32bitx2-A55_1400M-spinor-HG4XB04G-C8JA.xlsm
+			# 现生成，产物与历史统一表逐字节一致（md5 9fa71023fb46059d8567b50594ab37e3）。
+			# 注意不能用 `*_8GB_*-spinor.xlsm` 通配取表：generic spinor 那份
+			# xlsm 的 CFG_RNKVOL/RNKVOL2 是 0x152（16bit 行地址，4G 配置），
+			# 8GB 板会欠寻址；HG4XB04G-C8JA 版（与无后缀 1400M.xlsm 等价）才是 0x162。
+			# 其来源 xlsm 的 ioconfig 只含 TF/SDIO pad 项，
+			# 不含 eMMC pad 项——eMMC 的 pad 由 U-Boot emmc_pin_mux_config()
+			# 与内核 SDHCI probe 运行时自配，预 payload 阶段 boot 介质 pad
+			# 由 ROM/gsl 自理，同一份表在 eMMC/SPI 两种板上都成立。
+			if [[ ! -f $HITOOL/uboot_tools/ss928v100_reg_info.bin ]]; then
+				display_alert "Generating DDR reg table" "regbin from 8GB spinor-HG4XB04G-C8JA.xlsm" "info"
+				regbin_tmp=$(mktemp -d /tmp/regbin.XXXXXX)
+				tar xzf "$HITOOL/uboot_tools/regbin-v1.0.2.tgz" -C "$regbin_tmp"
+				(cd "$regbin_tmp"/regbin-v1.0.2 && chmod +x regbin && \
+					./regbin "$HITOOL/uboot_tools/OPi_AiFly_10L_LPDDR4x_3733M-8GB_32bitx2-A55_1400M-spinor-HG4XB04G-C8JA.xlsm" \
+					"$HITOOL/uboot_tools/ss928v100_reg_info.bin") \
+					>> "${DEST}"/${LOG_SUBPATH}/compilation.log 2>&1 \
+					|| { rm -rf "$regbin_tmp"; exit_with_error "regbin 生成 DDR 寄存器表失败"; }
+				rm -rf "$regbin_tmp"
+				[[ $(md5sum "$HITOOL/uboot_tools/ss928v100_reg_info.bin" | awk '{print $1}') != 9fa71023fb46059d8567b50594ab37e3 ]] \
+					&& display_alert "DDR reg table md5 与历史统一表不一致" "若非有意改 xlsm 请核对表源" "warning"
+			fi
+			display_alert "Using DDR reg table" "uboot_tools/ss928v100_reg_info.bin (8G, unified)" "info"
+			cp $HITOOL/uboot_tools/ss928v100_reg_info.bin ./.reg
+		fi
+
 		echo -e "\n\t== u-boot make $BOOTCONFIG ==\n" >> "${DEST}"/${LOG_SUBPATH}/compilation.log
+		display_alert "Using u-boot config file" "$BOOTCONFIG" "info"
 		eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${toolchain2}:${PATH}" \
 			'make $CTHREADS $BOOTCONFIG \
 			CROSS_COMPILE="$CCACHE $UBOOT_COMPILER"' 2>> "${DEST}"/${LOG_SUBPATH}/compilation.log \
@@ -284,6 +321,18 @@ compile_uboot()
 			cp $uboottempdir/packout/dts/${BOARD}-u-boot.dts "${SRC}/.tmp/${uboot_name}/usr/lib/u-boot/"
 		fi
 		cd "${ubootdir}" || exit
+	fi
+
+	if [[ $BOARDFAMILY =~ hi3403 ]]; then
+		# 从 output/hi3403/ 取产物：bootenv.bin 与 boot_image.bin 均全板型
+		# 通用一份（boot 介质与 DDR 容量都由 boot 链运行时识别），canonical
+		# 名供镜像烧录与板端 update_u-boot_uimage.sh 使用；
+		# 三星 8G 镜像（DDR_SAMSUNG_8G=1）产物带后缀，deb 内仍落 canonical 名
+		local boot_img_name="boot_image.bin"
+		[[ ${DDR_SAMSUNG_8G:-0} == 1 ]] && boot_img_name="boot_image_samsung8g.bin"
+		mkdir -p ${SRC}/output/hi3403/
+		cp ${SRC}/output/hi3403/bootenv.bin "$uboottempdir/${uboot_name}/usr/lib/${uboot_name}/"
+		cp ${SRC}/output/hi3403/${boot_img_name} "$uboottempdir/${uboot_name}/usr/lib/${uboot_name}/"
 	fi
 
 	# declare -f on non-defined function does not do anything
@@ -517,6 +566,46 @@ CUSTOM_KERNEL_CONFIG
 		cp ${kerneldir}/arch/arm64/boot/dts/cix/sky1-*dtb ${SRC}/output/cix/
 	fi
 
+	if [[ ${BOARDFAMILY} == hi3403 ]]; then
+		ATF_TARGET_MAP="PLAT=ss928v100 SPD=none BL33=${kerneldir}/arch/arm64/boot/uImage \
+				CCI_UP=0 DEBUG=0 BL33_SEC=0 fip LDFLAGS="--no-warn-rwx-segments";;"
+		find $EXTER/cache/sources/$ATFSOURCEDIR | xargs touch
+		[[ -n "${ATFSOURCE}" ]] && compile_atf
+		mkdir -p ${SRC}/output/hi3403/
+		cp $EXTER/cache/sources/$ATFSOURCEDIR/build/ss928v100/release/fip.bin ${SRC}/output/hi3403/uImage
+
+		display_alert "Compiling" "mpp kernel modules" "info"
+		cd $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/out/obj
+		export KERNEL_ROOT=${kerneldir}
+		echo -e "\n\t== hi3403 mpp kernel modules ==\n" >> "${DEST}"/${LOG_SUBPATH}/compilation.log
+		eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${PATH}" 'make clean >>$DEST/${LOG_SUBPATH}/compilation.log 2>&1'
+		eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${PATH}" 'make $CTHREADS >>$DEST/${LOG_SUBPATH}/compilation.log 2>&1'
+		# ot_osal/interdrv/cbb 链条两端各取一个: 任一缺失说明构建中途夭折, 禁止把残缺 ko 打进镜像
+		if [[ ${PIPESTATUS[0]} -ne 0 || ! -f $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/out/ko/ot_osal.ko || ! -f $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/out/ko/gfbg.ko ]]; then
+			grep -iE "error|错误" $DEST/${LOG_SUBPATH}/compilation.log | tail -30
+			exit_with_error "hi3403 mpp kernel modules were not built, see ${DEST}/${LOG_SUBPATH}/compilation.log" "@host"
+		fi
+		[[ -d ${SRC}/output/hi3403/hi3403_mpp_ko ]] && rm ${SRC}/output/hi3403/hi3403_mpp_ko -rf
+		cp $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/out/ko ${SRC}/output/hi3403/hi3403_mpp_ko -rf
+		[[ -d ${SRC}/output/hi3403/hi3403_mpp_lib ]] && rm ${SRC}/output/hi3403/hi3403_mpp_lib -rf
+		cp $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/out/lib ${SRC}/output/hi3403/hi3403_mpp_lib -rf
+
+		display_alert "Compiling" "mpp samples" "info"
+		cd $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/sample
+		echo -e "\n\t== hi3403 mpp samples ==\n" >> "${DEST}"/${LOG_SUBPATH}/compilation.log
+		eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${PATH}" 'make clean >>$DEST/${LOG_SUBPATH}/compilation.log 2>&1'
+		eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${PATH}" 'make $CTHREADS >>$DEST/${LOG_SUBPATH}/compilation.log 2>&1'
+		# sample_gfbg 是 family_tweaks 拷入 /usr/bin 的文件, 缺失则镜像定制阶段必失败
+		if [[ ${PIPESTATUS[0]} -ne 0 || ! -f $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/sample/gfbg/sample_gfbg ]]; then
+			grep -iE "error|错误" $DEST/${LOG_SUBPATH}/compilation.log | tail -30
+			exit_with_error "hi3403 mpp samples were not built, see ${DEST}/${LOG_SUBPATH}/compilation.log" "@host"
+		fi
+		[[ -d ${SRC}/output/hi3403/hi3403_samples ]] && rm ${SRC}/output/hi3403/hi3403_samples -rf
+		cp $EXTER/cache/sources/hi3403-tools/smp/a55_linux/mpp/sample ${SRC}/output/hi3403/hi3403_samples -rf
+
+		cd "${kerneldir}" || exit
+	fi
+
 	# different packaging for 4.3+
 	if linux-version compare "${version}" ge 4.3; then
 		local kernel_packing="bindeb-pkg"
@@ -542,6 +631,7 @@ CUSTOM_KERNEL_CONFIG
 		KDEB_PKGVERSION=$REVISION \
 		KDEB_COMPRESS=${DEB_COMPRESS} \
 		BRANCH=$BRANCH \
+		SDK_SRC=$SRC \
 		LOCALVERSION="-${LINUXFAMILY}" \
 		KBUILD_DEBARCH=$ARCH \
 		ARCH=$ARCHITECTURE \

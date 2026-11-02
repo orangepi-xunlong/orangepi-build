@@ -1,0 +1,95 @@
+// uboot    1M
+// env      1M
+// kernel   98M
+// rootfs   -
+
+// 一个 env 通吃 4 种板型（eMMC/SPI 启动 x 4GB/8GB），不含任何构建期差异，
+// 依赖 U-Boot 每次启动由 initr_orangepi()（common/board_r.c）写入的两个
+// 运行时检测变量自动识别：
+//   boot_mem     = 实际 DDR 总量 - 2048M。DDR 大小由 is_ddr_8gb()（向
+//                  0x140000000 写数回绕探测，common/board_f.c）得出：
+//                  4GB 板=2048M，8GB 板=6144M。
+//   boot_mmc_dev = boot 介质在 Linux 侧的 mmcblk 序号，由 boot_flag_init()
+//                  读系统寄存器 SYSSTAT(0x11020018) 的启动模式位得出：
+//                  eMMC 启动=0，SPI 启动=1（SPI 板 rootfs 在 NVMe SSD 或
+//                  TF 卡，TF 在 Linux 侧固定是 mmcblk1）。
+// TF 卡在 U-Boot 侧的设备号与 boot 介质相关：eMMC 启动时 eMMC 占 dev 0、
+// TF 是 dev 1；SPI 启动时 TF 是 dev 0。
+
+// Byte
+import_addr=0x41000000
+buffer_addr=0x42000000
+buffer_size=0x02000000
+
+// Byte
+part_uboot=0x100000
+part_env=0x100000
+part_kernel=0x6200000
+
+// 启动介质说明：SSD/TF 里的 Linux 都是整盘裸布局镜像（u-boot 在 0-1M、env 在
+// 1-2M、kernel 在 2M 起，镜像里的 GPT 分区表只是 PC 端视图，U-Boot 与内核
+// blkdevparts 都按裸块号访问），与 eMMC 布局相同：U-Boot 侧按块号裸读内核，
+// rootfs 交给内核用 blkdevparts 切分后再挂。
+// blkdevparts/root 不能留在 bootargs 基础串里：不同介质的 blkdevparts=root
+// 必须由 bootcmd 分支各自追加。
+// DM PCI 按需 probe：启动序列不会枚举 PCIe 总线（initr_pci 在 DM_PCI=y 时为空），
+// 必须先用 pci 命令触发首次枚举，nvme 设备才会被 bind 出来。
+// nvme read 读不到盘/读失败、bootm 镜像头校验失败时都返回非 0，
+// hush 会继续执行后面的分支。
+bootcmd=\
+    if test "${boot_mem}" = "2048M";then \
+        setenv os_mem_size 3072M;setenv total_mem_size 4G;\
+    else \
+        setenv os_mem_size 6144M;setenv total_mem_size 8G;\
+    fi;\
+    if test "${boot_mmc_dev}" = "0";then \
+        mmc read 0 ${buffer_addr} 0x1000 0x10000;\
+        setenv bootargs "${bootargs} mem=${os_mem_size} total_mem_size=${total_mem_size} blkdevparts=mmcblk0:1M@1M(env),98M@2M(kernel),-(rootfs.ext4) root=/dev/mmcblk0p3";\
+        bootm ${buffer_addr};\
+    else \
+        pci;nvme scan;\
+        if nvme read ${buffer_addr} 0x1000 0x10000;then \
+            setenv bootargs "${bootargs} mem=${os_mem_size} total_mem_size=${total_mem_size} blkdevparts=nvme0n1:1M@1M(env),98M@2M(kernel),-(rootfs.ext4) root=/dev/nvme0n1p3";\
+            bootm ${buffer_addr};\
+        fi;\
+        mmc read 0 ${buffer_addr} 0x1000 0x10000;\
+        setenv bootargs "${bootargs} mem=${os_mem_size} total_mem_size=${total_mem_size} blkdevparts=mmcblk1:1M@1M(env),98M@2M(kernel),-(rootfs.ext4) root=/dev/mmcblk1p3";\
+        bootm ${buffer_addr};\
+    fi;
+
+bootargs=\
+    console=ttyAMA0,115200 \
+    clk_ignore_unused \
+    rootfstype=ext4 rootwait \
+    rw boot
+
+// preboot：TF 卡上的 /boot/env_append.txt 环境追加与 TF 升级流程
+// （append_preboot/updatecmd，见 env_append.txt）。注意当前构建
+// CONFIG_USE_PREBOOT 未开、mmc partcnt/cpfile 命令也不在 U-Boot 里，
+// 此段目前不会执行，保留厂商流程定义；要启用需先补齐这两处。
+preboot=\
+    if test "${boot_mem}" = "2048M";then \
+        setenv os_mem_size 3072M;setenv total_mem_size 4G;\
+    else \
+        setenv os_mem_size 6144M;setenv total_mem_size 8G;\
+    fi;\
+    if test "${boot_mmc_dev}" = "0";then \
+        setenv tf_dev 1;\
+    else \
+        setenv tf_dev 0;\
+    fi;\
+    setenv part_num 0;\
+    setenv partcnt 0;\
+    setenv filesize 0;\
+    mmc partcnt ${tf_dev};\
+    while test "${part_num}" -le "${partcnt}";do \
+        load mmc ${tf_dev}:${part_num} ${import_addr} /boot/env_append.txt;\
+        if test "${filesize}" != "0";then \
+            env import -t -r ${import_addr} ${filesize};\
+            if test "$append_preboot" != "";then \
+                run append_preboot;\
+            fi;\
+            exit 0;\
+        fi;\
+        setexpr part_num ${part_num} + 1; \
+    done;

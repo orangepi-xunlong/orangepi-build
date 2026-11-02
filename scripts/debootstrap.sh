@@ -49,6 +49,11 @@ debootstrap_ng()
 	# stage: prepare basic rootfs: unpack cache or create from scratch
 	create_rootfs_cache
 
+	# debconf 的 dpkg-preconfigure --apt 钩子(70debconf)把 "Extracting templates
+	# from packages" 进度直写终端, 绕过一切 stdout/stderr 重定向; 镜像构建全程
+	# noninteractive, 预配置无意义, 直接禁掉
+	[[ -f $SDCARD/etc/apt/apt.conf.d/70debconf ]] && rm -f $SDCARD/etc/apt/apt.conf.d/70debconf
+
 	call_extension_method "pre_install_distribution_specific" "config_pre_install_distribution_specific" << 'PRE_INSTALL_DISTRIBUTION_SPECIFIC'
 *give config a chance to act before install_distribution_specific*
 Called after `create_rootfs_cache` (_prepare basic rootfs: unpack cache or create from scratch_) but before `install_distribution_specific` (_install distribution and board specific applications_).
@@ -915,6 +920,11 @@ PRE_UPDATE_INITRAMFS
 
 	# stage: write u-boot
 	[[ ${BOARDFAMILY} != "sophon-bm1688" ]] && write_uboot $LOOP
+
+	if [[ $BOARDFAMILY == "hi3403" ]]; then
+		display_alert "Writing uImage" "$LOOP" "info"
+		dd if=${SRC}/output/hi3403/uImage of=$LOOP bs=1M seek=2 conv=fsync >/dev/null 2>&1
+	fi
 
 	# fix wrong / permissions
 	chmod 755 $MOUNT

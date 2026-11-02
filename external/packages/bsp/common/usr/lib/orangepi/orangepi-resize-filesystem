@@ -213,7 +213,7 @@ case "$1" in
 		case ${rootfstype} in
 			ext4)
 				# first stage - resize the rootfs partition
-				[[ ! -f /var/lib/orangepi/resize_second_stage ]] && do_expand_partition ${rootfstype}
+				[[ ! -f /var/lib/orangepi/resize_second_stage ]] && [[ $BOARDFAMILY != hi3403 ]] && do_expand_partition ${rootfstype}
 				# second stage - resize the filesystem
 				[[ ! -f /var/run/resize2fs-reboot ]] && do_expand_ext4 ${rootpart}
 				;;

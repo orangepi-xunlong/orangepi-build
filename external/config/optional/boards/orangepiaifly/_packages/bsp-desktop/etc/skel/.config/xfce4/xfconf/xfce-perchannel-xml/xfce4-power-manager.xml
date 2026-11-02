@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- 按板覆盖通用 skel 的 xfce4-power-manager.xml。
+     注意：xfpm 4.16(jammy) 实际读写 /xfce4-power-manager/ 嵌套路径（xset 实测验证），
+     结构必须与通用 skel 一致保持嵌套。通用版 dpms-enabled=true 会让 DPMS 按默认
+     10 分钟 standby / 15 分钟 off 关闭 HDMI，这里关掉 DPMS 与 blank。 -->
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <property name="dpms-enabled" type="bool" value="false"/>
+    <property name="blank-on-ac" type="int" value="0"/>
+    <property name="lock-screen-suspend-hibernate" type="bool" value="false"/>
+    <property name="logind-handle-lid-switch" type="bool" value="false"/>
+  </property>
+</channel>

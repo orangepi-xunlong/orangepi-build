@@ -1575,6 +1575,16 @@ prepare_host()
 			# download external Linaro compiler and missing special dependencies since they are needed for certain sources
 
 		case ${BOARDFAMILY} in
+			cix)
+			local toolchains=(
+				"arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
+				)
+			;;
+			hi3403)
+			local toolchains=(
+				"openeuler_gcc_arm64le.tar.xz"
+				)
+			;;
 			*)
 			local toolchains=(
 				"arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
@@ -1652,6 +1662,15 @@ prepare_host()
 		echo -e "Press \e[0;33m<Ctrl-C>\x1B[0m to abort compilation, \e[0;33m<Enter>\x1B[0m to ignore and continue"
 		read
 	fi
+
+	# Install Python dependencies for hi3403 boot image tools
+	if [[ $BOARDFAMILY == "hi3403" ]]; then
+		display_alert "Checking Python dependencies" "pycryptodome" "info"
+		python3 -c "import Crypto" 2>/dev/null || {
+			display_alert "Installing Python" "pycryptodome" "info"
+			pip install pycryptodome 2>&1 || pip3 install pycryptodome 2>&1
+		}
+	fi
 }
 
 
@@ -1675,7 +1694,7 @@ function webseed ()
 		https://mirrors.bfsu.edu.cn/armbian-releases/
 		)
 	fi
-	if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]]; then
+	if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]] || [[ ${filename} == *openeuler* ]]; then
 		WEBSEED=(
 		http://www.iplaystore.cn/upload/
 		)
@@ -1706,7 +1725,7 @@ download_and_verify()
 			local server=${ARMBIAN_MIRROR}
         fi
 
-	if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]]; then
+	if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]] || [[ ${filename} == *openeuler* ]]; then
 		server="http://www.iplaystore.cn/upload/"
 	fi
 
@@ -1719,7 +1738,7 @@ download_and_verify()
 	if [[ $? -ne 7 && $? -ne 22 && $? -ne 0 ]]; then
 		display_alert "Timeout from $server" "retrying" "info"
 		server="https://mirrors.tuna.tsinghua.edu.cn/armbian-releases/"
-		if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]]; then
+		if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]] || [[ ${filename} == *openeuler* ]]; then
 			server="http://www.iplaystore.cn/upload/"
 		fi
 
@@ -1728,7 +1747,7 @@ download_and_verify()
 		if [[ $? -ne 7 && $? -ne 22 && $? -ne 0 ]]; then
 			display_alert "Timeout from $server" "retrying" "info"
 			server="https://mirrors.bfsu.edu.cn/armbian-releases/"
-			if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]]; then
+			if [[ ${filename} == *ky* ]] || [[ ${filename} == *arm-gnu-toolchain* ]] || [[ ${filename} == *openeuler* ]]; then
 				server="http://www.iplaystore.cn/upload/"
 			fi
 		fi

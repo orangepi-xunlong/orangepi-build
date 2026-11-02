@@ -1,0 +1,47 @@
+#!/bin/bash
+# 启动摄像头 PQT 调参程序（PQStream/PQTools 客户端连接 554/4321/2333 端口）
+# 用法: pqtool-start [imx219|sc4336]，缺省 imx219
+# 前提: hi3403_mpp_ko 已加载(开机由 orangepi-hardware-optimization 自动完成)
+#
+# 每个 sensor 一个独立目录 /opt/hi3403_samples/pqtool_<sensor>/(sample 构建产物,
+# 源码在 hi3403-tools smp/a55_linux/mpp/sample/pqtool_<sensor>), test_pqt 由系统
+# loader 直接运行, 不依赖独立 glibc:
+#   - 链接期经 isoc23_compat.c 满足闭源 lib_pqcontrol.a 对
+#     __isoc23_strtoull@GLIBC_2.38 的引用, 二进制最高只要求 GLIBC_2.34
+#   - ISP 算法库(含 AE/AWB)动态链接自 libs/ 目录, 与 sensor 注册共享同一实例;
+#     切勿在 /usr/lib 等处再放一份 libss_ae/libss_awb, 否则实例分裂 -> PQStream 黑屏
+#   - sensor 由本目录 ini 决定: configs/<sensor>/ ini 的 SensorLibFile 绝对路径
+#     dlopen libs/libsns_<sensor>.so, SensorType 指向库内 g_sns_<sensor>_obj
+PQTOOL_DIR=/opt/hi3403_samples/pqtool_${1:-imx219}
+if [ ! -d "$PQTOOL_DIR" ]; then
+    echo "[pqtool] unknown sensor '$1' (no $PQTOOL_DIR), available: $(ls -d /opt/hi3403_samples/pqtool_* 2>/dev/null | sed 's|.*/||' | tr '\n' ' ')"
+    exit 1
+fi
+if ! lsmod | grep -q ot_mipi_rx; then
+    echo "[pqtool] media ko not loaded, run: cd /lib/modules/$(uname -r)/hi3403_mpp_ko && bash load_hi3403 -i"
+    exit 1
+fi
+# 用 -x 精确匹配进程名; 不能用 -f, 调用者命令行若含 "test_pqt" 字样会误判
+if pgrep -x test_pqt >/dev/null 2>&1; then
+    echo "[pqtool] already running"
+    exit 0
+fi
+# sample_gfbg (auto-started for boot-flash suppression) registers the MPP VB
+# module and /proc/umap entries; test_pqt fails with "vb register module failed"
+# unless it exits first. It releases everything cleanly on exit, no reboot needed.
+if pgrep -x sample_gfbg >/dev/null 2>&1; then
+    echo "[pqtool] stopping sample_gfbg (holds VB/proc)..."
+    pkill -x sample_gfbg
+    for i in $(seq 1 15); do pgrep -x sample_gfbg >/dev/null 2>&1 || break; sleep 1; done
+    if pgrep -x sample_gfbg >/dev/null 2>&1; then
+        echo "[pqtool] ERROR: sample_gfbg did not exit, aborting (reboot required)"
+        exit 1
+    fi
+    sleep 2
+fi
+cd "$PQTOOL_DIR" || exit 1
+# AE/AWB/sensor 库在 $PQTOOL_DIR/libs(全系统唯一一份, 排最前保证动态链接
+# 与 ini 的 dlopen 解析到同一份), svp_npu 存放 NPU 相关库
+export LD_LIBRARY_PATH=$PQTOOL_DIR/libs:/usr/lib/svp_npu:/usr/lib/aarch64-linux-gnu
+setsid nohup bash -c 'tail -f /dev/null | ./test_pqt' > /tmp/pqtool.log 2>&1 < /dev/null &
+echo "[pqtool] starting $PQTOOL_DIR, log: /tmp/pqtool.log (about 30s to ready, ports 554/4321/2333)"

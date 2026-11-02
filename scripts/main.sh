@@ -218,6 +218,7 @@ if [[ -z $BOARD ]]; then
 	options+=("orangepi6plus"               "Cix P1 12-core 16-32GB RAM 5GBE USB3 USB-C WiFi/BT NVMe")
 	options+=("orangepirv"                  "Starfive  JH7110 quad core 2-8GB RAM GBE USB3 NvMe WiFi/BT")
 	options+=("orangepirv2"                  "Ky X1 octa core 2-8GB RAM GBE USB3 WiFi/BT NVMe eMMC")
+	options+=("orangepiaifly"		"Hi3403 quad core 4GB/8GB RAM WiFi/BT GBE USB3 eMMC NvMe")
 	options+=("orangepir2s"                  "Ky X1 octa core 2-8GB RAM 2.5GBE USB3 eMMC")
 	#options+=("orangepir1plus"              "Rockchip  RK3328 quad core 1GB RAM 2xGBE USB2 SPI")
 	#options+=("orangepi3plus"              "Amlogic S905D3 quad core 2/4GB RAM SoC eMMC GBE USB3 SPI WiFi/BT")
@@ -451,7 +452,6 @@ prepare_host
 [[ $CLEAN_LEVEL == *sources* ]] && cleaning "sources"
 
 # fetch_from_repo <url> <dir> <ref> <subdir_flag>
-
 # ignore updates help on building all images - for internal purposes
 if [[ ${IGNORE_UPDATES} != yes ]]; then
 
@@ -489,7 +489,16 @@ if [[ ${IGNORE_UPDATES} != yes ]]; then
 
 	if [[ -n ${ATFSOURCE} ]]; then
 
-		[[ ${BUILD_OPT} =~ u-boot|image ]] && fetch_from_repo "$ATFSOURCE" "${EXTER}/cache/sources/$ATFDIR" "$ATFBRANCH" "yes"
+		if [[ $BOARDFAMILY != "hi3403" ]]; then
+			[[ ${BUILD_OPT} =~ u-boot|image ]] && fetch_from_repo "$ATFSOURCE" "${EXTER}/cache/sources/$ATFDIR" "$ATFBRANCH" "yes"
+		else
+			[[ ${BUILD_OPT} =~ kernel|image ]] && fetch_from_repo "$ATFSOURCE" "${EXTER}/cache/sources/$ATFDIR" "$ATFBRANCH" "yes"
+		fi
+	fi
+
+	if [[ $BOARDFAMILY == "hi3403" ]]; then
+
+		fetch_from_repo "https://github.com/orangepi-xunlong/hi3403-tools.git" "${EXTER}/cache/sources/hi3403-tools" "branch:main"
 
 	fi
 
@@ -591,9 +600,22 @@ if [[ $BUILD_OPT == u-boot || $BUILD_OPT == image ]]; then
 	if [[ $BOARDFAMILY != "cix" ]]; then
 		if [[ ! -f "${DEB_STORAGE}"/u-boot/${CHOSEN_UBOOT}_${REVISION}_${ARCH}.deb ]]; then
 
-			[[ -n "${ATFSOURCE}" && "${REPOSITORY_INSTALL}" != *u-boot* ]] && compile_atf
+			if [[ $BOARDFAMILY != "hi3403" ]]; then
+				[[ -n "${ATFSOURCE}" && "${REPOSITORY_INSTALL}" != *u-boot* ]] && compile_atf
+			fi
 
-			[[ ${REPOSITORY_INSTALL} != *u-boot* ]] && compile_uboot
+			if [[ $BOARDFAMILY == "hi3403" ]]; then
+				# boot_image 全板型单镜像：emmc/spi 启动介质与 4G/8G 内存均由
+				# boot 链运行时识别（统一 defconfig 双介质驱动 +
+				# env_get_location 按启动模式选 env；DDR 表统一 8G 版
+				# （uboot_tools/ss928v100_reg_info.bin），4G 板由
+				# is_ddr_8gb() 运行时限容）
+				BOOTCONFIG="orangepi_ai_fly_defconfig"
+				display_alert "U-boot build" "unified boot_image (all board variants)" "info"
+				[[ ${REPOSITORY_INSTALL} != *u-boot* ]] && compile_uboot
+			else
+				[[ ${REPOSITORY_INSTALL} != *u-boot* ]] && compile_uboot
+			fi
 		fi
 
 		if [[ $BUILD_OPT == "u-boot" ]]; then

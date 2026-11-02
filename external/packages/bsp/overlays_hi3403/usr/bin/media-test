@@ -1,0 +1,87 @@
+#!/bin/bash
+# 媒体测试包装脚本: 测试前自动停桌面(lightdm)与 sample_gfbg, 测试结束自动恢复
+#
+# 背景: 开机自启的 sample_gfbg 持有 VO 并(旧版本)注册 MPP VB 模块, 与摄像头/NPU
+# 等媒体样例互斥(第二个进程报 vb register module failed, 硬并发崩内核), 跑测试前
+# 必须退干净。本脚本把"关桌面 -> 测试 -> 恢复桌面"固化成一条命令, 退出码原样透传。
+#
+# 用法:
+#   media-test <命令> [参数...]          例: media-test /opt/hi3403_samples/svp/svp_npu/test.sh
+#   media-test --keep-desktop <命令>     不停 lightdm(仅杀 gfbg)
+#
+# 注意: 媒体进程与桌面(sample_gfbg)的共存已在 SDK 层实证不可行(MPI 模块注册
+# 全局单持有者), 本脚本的停/恢复是唯一安全路径, 勿尝试绕过。
+#
+# 停 gfbg 的等待/超时逻辑与 pqtool-start 保持一致; 恢复顺序与开机流程
+# (orangepi-hardware-optimization)一致: 先 sample_gfbg 拉起 VO, 再起 lightdm。
+set -u
+
+GFBG_BIN=sample_gfbg
+KEEP_DESKTOP=0
+if [ "${1:-}" = "--keep-desktop" ]; then
+    KEEP_DESKTOP=1
+    shift
+fi
+if [ $# -eq 0 ]; then
+    echo "usage: media-test [--keep-desktop] <command> [args...]"
+    exit 2
+fi
+if [ "$(id -u)" != "0" ]; then
+    echo "[media-test] must run as root"
+    exit 1
+fi
+if ! lsmod | grep -q ot_mipi_rx; then
+    echo "[media-test] media ko not loaded, run: cd /lib/modules/$(uname -r)/hi3403_mpp_ko && bash load_hi3403 -i"
+    exit 1
+fi
+
+# 记录测试前的桌面状态, 结束后只恢复本来在跑的部分
+WAS_LIGHTDM=0
+systemctl is-active lightdm.service >/dev/null 2>&1 && WAS_LIGHTDM=1
+WAS_GFBG=0
+pgrep -x "$GFBG_BIN" >/dev/null 2>&1 && WAS_GFBG=1
+
+RESTORED=0
+restore() {
+    [ "$RESTORED" = "1" ] && return 0
+    RESTORED=1
+    if [ "$WAS_GFBG" = "1" ]; then
+        echo "[media-test] restarting sample_gfbg (bring VO/HDMI back)..."
+        # QUICK_EXIT: 收到 SIGTERM 直接退出, 避免 systemd 关机在 finalization 等满超时
+        # GFBG_CAMERA: 恢复后的 gfbg 同样内嵌双摄桥接, video8~11 保持可用
+        # GFBG_CAMERA_SNS: 与 hardware-optimization 启动行一致(sc4336 冷启动强制 init)
+        GFBG_QUICK_EXIT=1 GFBG_CAMERA=1 GFBG_CAMERA_SNS=sc4336 "$GFBG_BIN" 0 0 0 >/dev/null 2>&1 &
+        sleep 3
+    fi
+    if [ "$WAS_LIGHTDM" = "1" ] && [ "$KEEP_DESKTOP" = "0" ]; then
+        echo "[media-test] restarting lightdm..."
+        systemctl start lightdm.service
+    fi
+}
+trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [ "$KEEP_DESKTOP" = "0" ] && [ "$WAS_LIGHTDM" = "1" ]; then
+    echo "[media-test] stopping lightdm (desktop)..."
+    systemctl stop lightdm.service
+fi
+if [ "$WAS_GFBG" = "1" ]; then
+    echo "[media-test] stopping sample_gfbg (holds VB/VO)..."
+    pkill -x "$GFBG_BIN"
+    for i in $(seq 1 15); do
+        pgrep -x "$GFBG_BIN" >/dev/null 2>&1 || break
+        sleep 1
+    done
+    if pgrep -x "$GFBG_BIN" >/dev/null 2>&1; then
+        echo "[media-test] ERROR: sample_gfbg did not exit, aborting (reboot required)"
+        exit 1
+    fi
+    sleep 2
+fi
+
+echo "[media-test] running: $*"
+"$@"
+rc=$?
+echo "[media-test] command exit=$rc, restoring desktop"
+exit $rc

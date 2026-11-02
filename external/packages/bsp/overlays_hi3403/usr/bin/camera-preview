@@ -1,0 +1,82 @@
+#!/bin/bash
+# 桌面摄像头预览: 在桌面弹出指定摄像头的实时预览窗口
+#
+# 数据链: 摄像头座 VI->VPSS -> gfbg 内嵌桥接线程(GFBG_CAMERA=1, 双摄常开)
+#         -> /dev/video10(座0) / /dev/video11(座1)
+#         -> 本脚本 gst-launch 窗口。
+# gfbg 取流常驻, 本脚本只是播放器: 关闭窗口不影响取流, 重新执行即恢复。
+# 两个座可同时各开一个预览窗口。
+#
+# 用法: camera-preview [0|1]
+#   0 = 第一个摄像头座 (MIPI_RX0, i2c3, 缺省)
+#   1 = 第二个摄像头座 (MIPI_RX1, i2c0)
+#
+# cheese 等通用 v4l2 应用用 NV12 设备: video8(座0)/video9(座1), 编号在前保证
+# 应用枚举顺序先于 BGRx 设备。
+#
+# 注意: v4l2loopback 同一时刻一个设备只有一个读者, 开新实例前先杀同设备的旧
+# 预览进程(另一座设备的预览窗口不受影响)。
+#
+# 源固定 1920x1080 BGRx: 桥接内 NEON 完成 NV12->BGRx 转换(VPSS 物理通道只出
+# YUV, gst 软转换 1080p 实测吃 ~95% 核), gst 端零转换零缩放直显。
+# 注意: 不要加 gst videoscale —— 纯标量实现, 1080p->720p 一项就吃 76% 核(实测)。
+set -u
+
+CAM=0
+if [ $# -ge 1 ]; then
+    case "$1" in
+        0) CAM=0 ;;
+        1) CAM=1 ;;
+        *) echo "usage: camera-preview [0|1]  (0=MIPI_RX0 socket, 1=MIPI_RX1 socket)"; exit 2 ;;
+    esac
+fi
+if [ "$CAM" = "0" ]; then
+    DEV=/dev/video10
+else
+    DEV=/dev/video11
+fi
+SRC_W=1920
+SRC_H=1080
+
+if [ "$(id -u)" != "0" ]; then
+    echo "[camera-preview] must run as root"
+    exit 1
+fi
+if ! command -v gst-launch-1.0 >/dev/null 2>&1; then
+    echo "[camera-preview] gst-launch-1.0 not found"
+    exit 1
+fi
+if ! gst-inspect-1.0 ximagesink >/dev/null 2>&1; then
+    echo "[camera-preview] ximagesink missing, run: apt install gstreamer1.0-x"
+    exit 1
+fi
+if [ ! -e "$DEV" ]; then
+    echo "[camera-preview] $DEV not found:"
+    echo "  - module:   systemctl is-active systemd-modules-load (v4l2loopback in /etc/modules)"
+    echo "  - bridge:   sample_gfbg must run with GFBG_CAMERA=1 (orangepi-hardware-optimization)"
+    exit 1
+fi
+if ! pgrep -x sample_gfbg >/dev/null 2>&1; then
+    echo "[camera-preview] WARNING: sample_gfbg not running, no frames will reach $DEV"
+fi
+
+# 桌面会话授权: 板上 root shell / ssh 直接跑即可, 已在图形会话内则沿用当前环境
+if [ -z "${DISPLAY:-}" ]; then
+    export DISPLAY=:0
+fi
+if [ -z "${XAUTHORITY:-}" ] && [ -f /var/run/lightdm/root/:0 ]; then
+    export XAUTHORITY=/var/run/lightdm/root/:0
+fi
+
+# 杀掉同设备的旧预览实例(设备单读者), 等其退出释放设备; 另一座的窗口不动
+for pid in $(pgrep -f "gst-launch-1.0.*$DEV"); do
+    kill "$pid" 2>/dev/null
+done
+for i in $(seq 1 5); do
+    pgrep -f "gst-launch-1.0.*$DEV" >/dev/null 2>&1 || break
+    sleep 1
+done
+
+echo "[camera-preview] camera $CAM (MIPI_RX$CAM): ${SRC_W}x${SRC_H} on $DEV, close the window to stop"
+# 源即 BGRx, 直通显示
+exec gst-launch-1.0 v4l2src device="$DEV" ! "video/x-raw,format=BGRx,width=$SRC_W,height=$SRC_H" ! ximagesink

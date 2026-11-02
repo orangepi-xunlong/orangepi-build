@@ -41,13 +41,13 @@ ghostscript-x
 gist
 gnome-font-viewer
 gnome-screenshot
+gnome-system-monitor
 gnome-user-docs-de
 gnome-user-docs-es
 gnome-user-docs-it
 gnome-user-docs-pt
 gnome-user-docs-ru
 gnome-user-docs-sl
-gnome-system-monitor
 gstreamer1.0-packagekit
 gstreamer1.0-plugins-base-apps
 gstreamer1.0-pulseaudio
@@ -160,6 +160,7 @@ xfonts-base
 xfonts-encodings
 xfonts-scalable
 xfonts-utils
+xinit
 xorg-docs-core
 xscreensaver
 xserver-xorg

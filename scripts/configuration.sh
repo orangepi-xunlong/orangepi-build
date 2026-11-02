@@ -27,7 +27,7 @@ cd "${SRC}" || exit
 [[ -z $PLYMOUTH ]] && PLYMOUTH="yes"
 
 cd ${SRC}/scripts
-BUILD_REPOSITORY_URL=$(improved_git remote get-url $(improved_git remote 2>/dev/null | grep origin) 2>/dev/null)
+BUILD_REPOSITORY_URL=$(improved_git remote get-url $(improved_git remote 2>/dev/null | grep -x origin) 2>/dev/null)
 BUILD_REPOSITORY_COMMIT=$(improved_git describe --match=d_e_a_d_b_e_e_f --always --dirty 2>/dev/null)
 ROOTFS_CACHE_MAX=200 # max number of rootfs cache, older ones will be cleaned up
 
@@ -263,6 +263,8 @@ if [[ $BUILD_DESKTOP == "yes" && -z $DESKTOP_ENVIRONMENT ]]; then
 			fi
 			local expert_infos=""
 			if [[ $BOARDFAMILY == "cix" && $desktop_env_name == xfce ]]; then
+				:
+			elif [[ $BOARDFAMILY == "hi3403" && $desktop_env_name == gnome ]]; then
 				:
 			else
 				[[ "${EXPERT}" == "yes" ]] && expert_infos="[$(cat "${desktop_env_dir}/support" 2> /dev/null)]"

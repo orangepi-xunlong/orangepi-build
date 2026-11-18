@@ -1,0 +1,10 @@
+[Unit]
+Description=Orange Pi RK3576 AP6611S Bluetooth UART
+BindsTo=sys-subsystem-rfkill-devices-bt_default.device dev-ttyS4.device
+After=sys-subsystem-rfkill-devices-bt_default.device dev-ttyS4.device
+ConditionPathExists=/lib/firmware/SYN43711A0.hcd
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/brcm_patchram_plus --enable_hci --no2bytes --use_baudrate_for_download --tosleep 200000 --baudrate 1500000 --patchram /lib/firmware/SYN43711A0.hcd /dev/ttyS4
+TimeoutStopSec=5s

@@ -1,0 +1,13 @@
+# Follow the board power switch. The hci rfkill device is created by the service.
+ACTION!="add|change", GOTO="orangepi_ap6611s_end"
+SUBSYSTEM!="rfkill", GOTO="orangepi_ap6611s_end"
+ENV{RFKILL_TYPE}!="bluetooth", GOTO="orangepi_ap6611s_end"
+ENV{RFKILL_NAME}!="bt_default", GOTO="orangepi_ap6611s_end"
+PROGRAM!="/usr/bin/grep -zFxq rockchip,rk3576 /proc/device-tree/compatible", GOTO="orangepi_ap6611s_end"
+PROGRAM!="/usr/bin/grep -zFxq ap6611s /proc/device-tree/wireless-wlan/wifi_chip_type", GOTO="orangepi_ap6611s_end"
+
+TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/sys/subsystem/rfkill/devices/bt_default", ENV{SYSTEMD_WANTS}+="orangepi-rk3576-ap6611s.service"
+ENV{RFKILL_STATE}!="1", ENV{SYSTEMD_READY}="0"
+ENV{RFKILL_STATE}=="1", ENV{SYSTEMD_READY}="1"
+
+LABEL="orangepi_ap6611s_end"

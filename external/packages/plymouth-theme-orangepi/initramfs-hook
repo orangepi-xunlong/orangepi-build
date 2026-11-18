@@ -1,0 +1,17 @@
+#!/bin/sh
+
+set -e
+
+if [ "${1:-}" = prereqs ]; then
+	echo plymouth
+	exit 0
+fi
+
+theme_dir=/usr/share/plymouth/themes/orangepi
+watermark=$theme_dir/watermark.png
+
+[ -f "${DESTDIR:?}$theme_dir/orangepi.plymouth" ] || exit 0
+[ -f "$watermark" ] || exit 0
+
+# Debian's Plymouth hook replaces the watermark of two-step themes.
+cp "$watermark" "$DESTDIR$watermark"

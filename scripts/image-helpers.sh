@@ -247,79 +247,39 @@ dpkg_install_deb_chroot()
 dpkg_install_debs_chroot()
 {
 	local deb_dir=$1
-	local unsatisfied_dependencies=()
+	local description=${2:-$(basename "${deb_dir}")}
+	local package package_name target
+	local package_paths=()
 	local package_names=()
-	local package_dependencies=()
 
-	[ ! -d "$deb_dir" ] && return
+	[[ -d ${deb_dir} ]] || return 0
 
-	deb_packages=($(find "${deb_dir}/" -mindepth 1 -maxdepth 1 -type f -name "*.deb"))
-
-	find_in_array() {
-		local target="$1"
-		local element=""
-		shift
-		for element in "$@"; do
-			[[ "$element" == "$target" ]] && return 0
-		done
-		return 1
-	}
-
-	for package in "${deb_packages[@]}"; do
-		package_names+=($(dpkg-deb -f "$package" Package))
-
-		dep_str=$(dpkg-deb -I "${package}" | grep 'Depends' | sed 's/.*: //' | sed 's/ //g' | sed 's/([^)]*)//g')
-		IFS=',' read -ra dep_array <<< "$dep_str"
-
-		if [[ ! ${#dep_array[@]} -eq 0 ]]; then
-			#dep_array[-1]="${dep_array[-1]} "
-
-			for element in "${dep_array[@]}"; do
-				if [[ $element == *"|"* ]]; then
-					#dep_array=("${dep_array[@]/$element}")
-					:
-				else
-					if ! find_in_array "$element" "${package_dependencies[@]}"; then
-						package_dependencies+=("${element}")
-					fi
-				fi
-			done
-
+	for package in "${deb_dir}"/*.deb; do
+		[[ -f ${package} ]] || continue
+		package_name=$(dpkg-deb -f "${package}" Package) ||
+			exit_with_error "Cannot read local package" "${package}"
+		target="/root/${package##*/}"
+		if [[ ! ${package} -ef ${SDCARD}${target} ]]; then
+			cp -- "${package}" "${SDCARD}${target}" ||
+				exit_with_error "Cannot stage local package" "${package}"
 		fi
+		package_paths+=("${target}")
+		package_names+=("${package_name}")
 	done
+	[[ ${#package_paths[@]} -gt 0 ]] || return 0
 
-	for dependency in "${package_dependencies[@]}"; do
-		if ! chroot "${SDCARD}" /bin/bash -c "dpkg-query -W --showformat='\${Status}' ${dependency} \
-			| grep -q 'ok installed'" &>/dev/null; then
-
-			all=("${package_names[@]}" "${unsatisfied_dependencies[@]}")
-
-			if ! find_in_array "$dependency" "${all[@]}"; then
-				unsatisfied_dependencies+=("$dependency")
-			fi
-		fi
-	done
-
-	if [[ ! -z "${unsatisfied_dependencies[*]}" ]]; then
-		display_alert "Installing Dependencies" "${unsatisfied_dependencies[*]}"
-		chroot $SDCARD /bin/bash -c "apt-get -y -qq install ${unsatisfied_dependencies[*]}" >> "${DEST}"/${LOG_SUBPATH}/install.log 2>&1
-	fi
-
-	local names=""
-	for package in "${deb_packages[@]}"; do
-		name="/root/"$(basename "${package}")
-		names+=($name)
-		[[ ! -f "${SDCARD}${name}" ]] && cp "${package}" "${SDCARD}${name}"
-	done
-
-	if [[ ! -z "${names[*]}" ]]; then
-		display_alert "Installing" "$(basename $deb_dir)"
-
-		# when building in bulk from remote, lets make sure we have up2date index
-		chroot "${SDCARD}" /bin/bash -c "DEBIAN_FRONTEND=noninteractive dpkg -i ${names[*]} " >> "${DEST}"/${LOG_SUBPATH}/install.log 2>&1
-		[[ $? -ne 0 ]] && exit_with_error "Installation of $(basename $deb_dir) failed" "${BOARD} ${RELEASE} ${BUILD_DESKTOP} ${LINUXFAMILY}"
-		chroot "${SDCARD}" /bin/bash -c "apt-mark hold ${package_names[*]}" >> "${DEST}"/${LOG_SUBPATH}/install.log 2>&1
-	fi
+	display_alert "Installing" "${description}, ${#package_paths[@]} packages"
+	# APT resolves local packages and repository dependencies in one transaction.
+	# Reinstall same-version rebuilds and allow explicit updates to held packages.
+	chroot "${SDCARD}" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+		apt-get -y --no-install-recommends --no-remove --reinstall \
+		--allow-downgrades --allow-change-held-packages \
+		-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+		install "${package_paths[@]}" >> "${DEST}/${LOG_SUBPATH}/install.log" 2>&1 ||
+		exit_with_error "Installation of ${description} failed" "Check install.log"
+	chroot "${SDCARD}" apt-mark hold "${package_names[@]}" \
+		>> "${DEST}/${LOG_SUBPATH}/install.log" 2>&1 ||
+		exit_with_error "Failed to hold ${description}" "Check install.log"
 }
 
 run_on_sdcard()

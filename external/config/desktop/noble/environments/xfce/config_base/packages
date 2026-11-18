@@ -148,6 +148,7 @@ xbacklight
 xcursor-themes
 xdg-user-dirs
 xdg-user-dirs-gtk
+xfce-polkit
 xfce4
 xfce4-notifyd
 xfce4-power-manager

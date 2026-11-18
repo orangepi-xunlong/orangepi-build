@@ -7,5 +7,6 @@ NoDisplay=true
 Comment=Start Input Method
 Icon=fcitx
 Exec=fcitx
+TryExec=fcitx
 Actions=
 Categories=System;Utility;

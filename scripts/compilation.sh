@@ -456,7 +456,7 @@ CUSTOM_KERNEL_CONFIG
 	cp "$EXTER"/patch/misc/headers-debian-byteshift.patch /tmp
 
 	if [[ $KERNEL_CONFIGURE != yes ]]; then
-		if [[ $BRANCH == legacy && ! $BOARDFAMILY =~ "rockchip-rk3588"|"rockchip-rk356x"|"sun60iw2" ]]; then
+		if [[ $BRANCH == legacy && ! $BOARDFAMILY =~ "rockchip-rk3588"|"rockchip-rk356x"|"rockchip-rk3576"|"sun60iw2" ]]; then
 			eval CCACHE_BASEDIR="$(pwd)" env PATH="${toolchain}:${PATH}" \
 				'make ARCH=$ARCHITECTURE CROSS_COMPILE="$CCACHE $KERNEL_COMPILER" silentoldconfig'
 		else
@@ -547,7 +547,8 @@ CUSTOM_KERNEL_CONFIG
 		CROSS_COMPILE="$CCACHE $KERNEL_COMPILER" 2>>$DEST/${LOG_SUBPATH}/compilation.log' \
 		${PROGRESS_LOG_TO_FILE:+' | tee -a $DEST/${LOG_SUBPATH}/compilation.log'} \
 		${OUTPUT_DIALOG:+' | dialog --backtitle "$backtitle" --progressbox "Creating kernel packages..." $TTY_Y $TTY_X'} \
-		${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'}
+		${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'} \
+		'; test "${PIPESTATUS[0]}" -eq 0' || exit_with_error "Kernel packages were not built" "@host"
 
 	cd .. || exit
 	# remove firmare image packages here - easier than patching ~40 packaging scripts at once
@@ -787,6 +788,9 @@ compile_plymouth-theme-orangepi()
 	cp "${EXTER}"/packages/plymouth-theme-orangepi/orangepi.plymouth \
 		"${tmp_dir}/${plymouth_theme_orangepi_dir}"/usr/share/plymouth/themes/orangepi/
 
+	install -D -m 755 "${EXTER}"/packages/plymouth-theme-orangepi/initramfs-hook \
+		"${tmp_dir}/${plymouth_theme_orangepi_dir}"/usr/share/initramfs-tools/hooks/orangepi-plymouth
+
 	fakeroot dpkg-deb -b -Z${DEB_COMPRESS} "${tmp_dir}/${plymouth_theme_orangepi_dir}" > /dev/null
 	rsync --remove-source-files -rq "${tmp_dir}/${plymouth_theme_orangepi_dir}.deb" "${DEB_STORAGE}/"
 	rm -rf "${tmp_dir}"
@@ -809,9 +813,9 @@ compile_orangepi-config()
 	Maintainer: $MAINTAINER <$MAINTAINERMAIL>
 	Replaces: orangepi-bsp
 	Depends: bash, iperf3, psmisc, curl, bc, expect, dialog, pv, \
-	debconf-utils, unzip, build-essential, html2text, apt-transport-https, html2text, dirmngr$([[ $RELEASE != trixie ]] && echo ", software-properties-common")
+	debconf-utils, unzip, build-essential, html2text, apt-transport-https, html2text, dirmngr
 	Recommends: orangepi-bsp
-	Suggests: libpam-google-authenticator, qrencode, network-manager, sunxi-tools
+	Suggests: libpam-google-authenticator, qrencode, network-manager, sunxi-tools, software-properties-common
 	Section: utils
 	Priority: optional
 	Description: Orange Pi configuration utility

@@ -1,0 +1,12 @@
+RK3576 SD boot loader
+====================
+
+RK3576MINIALL.ini packages Boost, DDR and SPL in that order. Older rkbin
+recipes omit Boost, which can prevent SD boot before DDR initialization.
+The build uses the tracked recipe and Boost binary; DDR and USB-plug still
+come from the selected rkbin cache, and SPL comes from the U-Boot build.
+
+rk3576_boost_v1.03.bin is the unmodified 2604-byte Rockchip binary:
+https://github.com/rockchip-linux/rkbin/blob/master/bin/rk35/rk3576_boost_v1.03.bin
+SHA256: ca525f15e54fabd1c84ce40450a01ecd666db408e1cbf1902d62415d91826915
+License: LICENSE.rkbin

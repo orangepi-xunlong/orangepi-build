@@ -189,6 +189,7 @@ if [[ -z $BOARD ]]; then
 	options+=("orangepizero3"		"Allwinner H618 quad core 1GB/1.5GB/2GB/4GB RAM WiFi/BT GBE SPI")
 	options+=("orangepizero2w"		"Allwinner H618 quad core 1GB/1.5GB/2GB/4GB RAM WiFi/BT SPI")
 	options+=("orangepizero3w"		"Allwinner A733 octa core 4-16GB RAM USB3 WiFi/BT")
+	options+=("orangepizero3wpro"		"Rockchip  RK3576 octa core USB3 USB-C WiFi/BT PCIe eMMC UFS")
 	options+=("orangepizero4"		"Allwinner A733 octa core 4-16GB RAM GBE USB3 WiFi/BT")
 	#options+=("orangepizero3plus"		"Allwinner H618 quad core 1GB/1.5GB/2GB/4GB RAM WiFi/BT GBE eMMC")
 	#options+=("orangepir1b"			"Allwinner H618 quad core 1.5GB/2GB/4GB RAM WiFi/BT GBE SPI")
@@ -199,6 +200,7 @@ if [[ -z $BOARD ]]; then
 	#options+=("aipcliteb"		"Allwinner T736 octa core 2-4GB RAM GBE WiFi/BT NVMe")
 	options+=("orangepi4pro"		"Allwinner A733 octa core 4-16GB RAM GBE USB3 WiFi/BT NVMe eMMC")
 	options+=("orangepio1"                  "Sophon    BM1688 octa core 8-16GB RAM GBE USB3 WiFi/BT")
+	options+=("orangepi4ultra"		"Rockchip  RK3576 octa core GBE USB3 USB-C WiFi/BT NVMe eMMC UFS")
 	options+=("orangepi800"                 "Rockchip  RK3399 hexa core 4GB RAM GBE eMMC USB3 USB-C WiFi/BT VGA")
 	options+=("orangepi5"                 "Rockchip  RK3588S octa core 4-16GB RAM GBE USB3 USB-C NVMe")
 	options+=("orangepicm5"                 "Rockchip  RK3588S octa core 4-16GB RAM GBE USB3 USB-C")
@@ -491,7 +493,7 @@ if [[ ${IGNORE_UPDATES} != yes ]]; then
 
 	fi
 
-	if [[ ${BOARD} =~ orangepi4|orangepi4-lts|orangepi800 && $BRANCH == legacy ]]; then
+	if [[ ${BOARDFAMILY} == rk3399 && $BRANCH == legacy ]]; then
 
 		[[ $BUILD_OPT =~ image ]] && fetch_from_repo "https://github.com/orangepi-xunlong/rk3399_gst_xserver_libs.git" "${EXTER}/cache/sources/rk3399_gst_xserver_libs" "branch:main"
 

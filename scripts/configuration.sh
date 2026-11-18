@@ -258,6 +258,9 @@ if [[ $BUILD_DESKTOP == "yes" && -z $DESKTOP_ENVIRONMENT ]]; then
 	desktop_environments_prepare_menu() {
 		for desktop_env_dir in "${DESKTOP_CONFIGS_DIR}/"*; do
 			local desktop_env_name=$(basename ${desktop_env_dir})
+			if [[ $BOARDFAMILY == rockchip-rk3576 && ! $desktop_env_name =~ ^(gnome|xfce)$ ]]; then
+				continue
+			fi
 			local expert_infos=""
 			if [[ $BOARDFAMILY == "cix" && $desktop_env_name == xfce ]]; then
 				:

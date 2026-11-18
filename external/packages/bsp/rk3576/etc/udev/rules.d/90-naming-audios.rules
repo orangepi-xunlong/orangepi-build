@@ -1,0 +1,2 @@
+SUBSYSTEM=="sound", ENV{ID_PATH}=="platform-hdmi-sound", ENV{SOUND_FORM_FACTOR}="", ENV{ID_MODEL_FROM_DATABASE}="HDMI Audio", ENV{SOUND_DESCRIPTION}="HDMI Audio"
+SUBSYSTEM=="sound", ENV{ID_PATH}=="platform-dp0-sound", ENV{SOUND_FORM_FACTOR}="", ENV{ID_MODEL_FROM_DATABASE}="DisplayPort Audio", ENV{SOUND_DESCRIPTION}="DisplayPort Audio"

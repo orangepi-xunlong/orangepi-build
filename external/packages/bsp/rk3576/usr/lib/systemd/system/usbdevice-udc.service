@@ -1,0 +1,7 @@
+[Unit]
+Description=Bind USB device functions when a UDC appears
+After=usbdevice.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/usbdevice update

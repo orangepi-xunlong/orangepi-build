@@ -475,6 +475,42 @@ prepare_board() {
 			amixer -c 1 cset name='ADCL PGA Volume' 10 >/dev/null 2>&1
 			amixer -c 1 cset name='ADCR PGA Volume' 10 >/dev/null 2>&1
 			;;
+		aipclite|orangepi4ultra|orangepizero3wpro)
+			if [[ "${BOARD}" =~ "orangepi4ultra" ]]; then
+				es8390_card=$(aplay -l | grep "es8390" | cut -d ':' -f 1 | cut -d ' ' -f 2)
+				amixer -c $es8390_card cset name='Headphone Switch' 1 >/dev/null 2>&1
+				amixer -c $es8390_card cset name='Main Mic Switch' 1 >/dev/null 2>&1
+				amixer -c $es8390_card cset name='Headset Mic Switch' 1 >/dev/null 2>&1
+				amixer -c $es8390_card cset name='ADCL PGA Volume' 8 >/dev/null 2>&1
+				amixer -c $es8390_card cset name='ADCR PGA Volume' 8 >/dev/null 2>&1
+			fi
+
+			if [[ ${BOARD} != orangepizero3wpro ]]; then
+				es8388_card=$(aplay -l | grep "es8388" | cut -d ':' -f 1 | cut -d ' ' -f 2)
+				amixer -c $es8388_card cset name='OUT1 Switch' 1 >/dev/null 2>&1
+
+				echo dec > /dev/video-dec0
+				echo enc > /dev/video-enc0
+				chmod 660 /dev/video-*
+				chown root:video /dev/video-*
+			fi
+
+			bt_status=$(tr -d '\0' < /proc/device-tree/wireless-bluetooth/status)
+			wifi_chip=$(tr -d '\0' < /proc/device-tree/wireless-wlan/wifi_chip_type)
+			bt_firmware=
+			case ${wifi_chip} in
+				ap6275p) bt_firmware=/lib/firmware/ap6275p/BCM4362A2.hcd ;;
+				ap6611s) bt_firmware=/lib/firmware/SYN43711A0.hcd ;;
+			esac
+			if [[ ${bt_status} == "okay" && -n ${bt_firmware} ]] &&
+				/sbin/rfkill unblock bluetooth; then
+				# RK3576 AP6611S is attached by udev on each bt_default unblock.
+				if [[ ${wifi_chip} != ap6611s || ${BOARDFAMILY} != rockchip-rk3576 ]]; then
+					brcm_patchram_plus --enable_hci --no2bytes --use_baudrate_for_download --tosleep 200000 \
+						--baudrate 1500000 --patchram "${bt_firmware}" /dev/ttyS4 &
+				fi
+			fi
+			;;
 		orangepizero3w|orangepizero4)
 			echo usb_host > /sys/devices/platform/soc@3000000/10.usbc0/otg_role
 			(while [[ ! -e /proc/bluetooth/sleep/btwrite ]]; do sleep 1; done; echo 1 > /proc/bluetooth/sleep/btwrite; \

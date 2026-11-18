@@ -1,0 +1,5 @@
+# DWC3 registers its UDC when Type-C switches from host to device mode.
+ACTION=="add", SUBSYSTEM=="udc", TAG+="systemd", ENV{SYSTEMD_WANTS}+="usbdevice-udc.service"
+
+# adbd can close FunctionFS on disconnect and unbind the gadget from an existing UDC.
+ACTION=="change", SUBSYSTEM=="udc", ATTR{function}=="", RUN+="/usr/bin/systemctl --no-block start usbdevice-udc.service"

@@ -1575,13 +1575,9 @@ prepare_host()
 			# download external Linaro compiler and missing special dependencies since they are needed for certain sources
 
 		case ${BOARDFAMILY} in
-			cix)
-			local toolchains=(
-				"arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
-				)
-			;;
 			*)
 			local toolchains=(
+				"arm-gnu-toolchain-12.3.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
 				"ky-toolchain-linux-glibc-x86_64-v1.0.1.tar.xz"
 				"gcc-linaro-aarch64-none-elf-4.8-2013.11_linux.tar.xz"
 				"gcc-linaro-arm-none-eabi-4.8-2014.04_linux.tar.xz"

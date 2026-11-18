@@ -1,6 +1,7 @@
 source "${BASH_SOURCE%/*}/rk3399_gpu_vpu.inc"
 source "${BASH_SOURCE%/*}/rk35xx_gpu_vpu.inc"
 source "${BASH_SOURCE%/*}/rk356x_gpu_vpu.inc"
+source "${BASH_SOURCE%/*}/rk3576_gpu_vpu.inc"
 
 enable_extension "rkbin-tools"
 ARCH=arm64
@@ -16,8 +17,11 @@ GOVERNOR="ondemand"
 BOOTBRANCH="branch:v2020.10-rockchip64"
 PACKAGE_LIST_FAMILY="ethtool can-utils"
 
-if [[ $RELEASE == "jammy" ]]; then
-	PACKAGE_LIST_DESKTOP_FAMILY="fcitx5 fonts-wqy-zenhei xfce4-volumed"
+if [[ $RELEASE =~ ^(jammy|noble|resolute|sid)$ ]]; then
+	PACKAGE_LIST_DESKTOP_FAMILY="fcitx5 fcitx5-config-qt fonts-wqy-zenhei"
+	if [[ $RELEASE == jammy ]]; then
+		PACKAGE_LIST_DESKTOP_FAMILY+=" xfce4-volumed"
+	fi
 else
 	PACKAGE_LIST_DESKTOP_FAMILY="fcitx fonts-wqy-zenhei"
 fi
@@ -74,6 +78,14 @@ elif [[ $BOARDFAMILY == "rockchip-rk3588" ]]; then
 	else
 		BL31_PATH="$RKBIN_DIR/$BL31_BLOB"
 	fi
+
+elif [[ $BOARDFAMILY == "rockchip-rk3576" ]]; then
+
+	BOOT_SCENARIO="${BOOT_SCENARIO:=spl-blobs}"
+	#DDR_BLOB="${DDR_BLOB:=rk35/rk3576_ddr_lp4_2112MHz_lp5_2600MHz_v1.08.bin}"
+	DDR_BLOB="${DDR_BLOB:=rk35/rk3576_ddr_lp4_2112MHz_lp5_2736MHz_v1.09.bin}"
+	#BL31_BLOB='rk35/rk3576_bl31_v1.04.elf'
+	BL31_BLOB='rk35/rk3576_bl31_v1.20.elf'
 
 elif [[ $BOARD =~ orangepicm4|orangepi3b ]]; then
 
@@ -186,6 +198,24 @@ uboot_custom_postprocess()
 			tools/mkimage -n rk3568 -T rksd -d $RKBIN_DIR/$DDR_BLOB:spl/u-boot-spl.bin idbloader.img
 		elif [[ $BOARD =~ orangepi4-lts|orangepi800 ]]; then
 			tools/mkimage -n rk3399 -T rksd -d $RKBIN_DIR/$DDR_BLOB:spl/u-boot-spl.bin idbloader.img
+		elif [[ $BOARD =~ aipclite|orangepi4max|orangepi4ultra|orangepizero3wpro|orangepicm5-lite-tablet ]]; then
+			RKBOOT_INI_FILE=rk3576.ini
+			SPL_BIN_PATH="${RKBIN_DIR}/${DDR_BLOB}"
+			# RK3576 SD boot needs Boost before DDR. Older rkbin caches have
+			# a two-stage INI, so use the matching recipe and Boost kept here.
+			local rk3576_blobs="${EXTER}/packages/blobs/rockchip/rk35"
+			local boost_bin_path="${rk3576_blobs}/rk3576_boost_v1.03.bin"
+			cp "${rk3576_blobs}/RK3576MINIALL.ini" "$RKBOOT_INI_FILE" ||
+				exit_with_error "RK3576 loader configuration missing" "$rk3576_blobs"
+			sed -i "s|FlashBoost=.*$|FlashBoost=${boost_bin_path}|g" "$RKBOOT_INI_FILE"
+			sed -i "s|Path1=.*rk3576_ddr.*$|Path1=${SPL_BIN_PATH}|g" $RKBOOT_INI_FILE
+			sed -i "s|Path1=.*rk3576_usbplug.*$|Path1=${RKBIN_DIR}/rk35/rk3576_usbplug_v1.03.bin|g" $RKBOOT_INI_FILE
+			sed -i "s|FlashData=.*$|FlashData=${SPL_BIN_PATH}|g" $RKBOOT_INI_FILE
+			sed -i "s|FlashBoot=.*$|FlashBoot=./spl/u-boot-spl.bin|g" $RKBOOT_INI_FILE
+			sed -i "s|IDB_PATH=.*$|IDB_PATH=idbloader.img|g" $RKBOOT_INI_FILE
+			"$RKBIN_DIR/tools/boot_merger" "$RKBOOT_INI_FILE" ||
+				exit_with_error "RK3576 loader packaging failed" "$RKBOOT_INI_FILE"
+			rm -f "$RKBOOT_INI_FILE"
 		fi
 
 		:
@@ -278,7 +308,7 @@ family_tweaks()
 	# execute specific tweaks function if present
 	[[ $(type -t family_tweaks_s) == function ]] && family_tweaks_s
 
-	[[ "$BRANCH" =~ legacy ]] && rk3399_gpu_vpu_tweaks
+	[[ "$BRANCH" == legacy && $BOARDFAMILY == "rk3399" ]] && rk3399_gpu_vpu_tweaks
 	[[ "$BRANCH" =~ current && $BOARDFAMILY == "rk3399" ]] && rk35xx_gpu_vpu_tweaks
 	[[ "$BRANCH" =~ legacy|current && $BOARDFAMILY == "rockchip-rk3588" ]] && rk35xx_gpu_vpu_tweaks
 	[[ "$BRANCH" == legacy && $BOARDFAMILY == "rockchip-rk356x" ]] && rk35xx_gpu_vpu_tweaks

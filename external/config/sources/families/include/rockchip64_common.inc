@@ -79,8 +79,8 @@ elif [[ $BOARD =~ orangepicm4|orangepi3b ]]; then
 
         BOOT_SCENARIO="${BOOT_SCENARIO:=spl-blobs}"
 	BOOT_SOC=rk3568
-        DDR_BLOB="${DDR_BLOB:=rk35/rk3566_ddr_1056MHz_v1.10.bin}"
-	BL31_BLOB='rk35/rk3568_bl31_v1.28.elf'
+	DDR_BLOB="${DDR_BLOB:=rk35/rk3568_ddr_1560MHz_v1.26.bin}"
+	BL31_BLOB='rk35/rk3568_bl31_v1.46.elf'
 
 else
 

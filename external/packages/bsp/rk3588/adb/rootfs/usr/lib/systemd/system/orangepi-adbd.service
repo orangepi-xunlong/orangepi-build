@@ -1,0 +1,16 @@
+[Unit]
+Description=Orange Pi Android Debug Bridge daemon
+DefaultDependencies=no
+After=local-fs.target sys-kernel-config.mount
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/usbdevice prepare-adb
+ExecStart=/usr/bin/adbd
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=sysinit.target

@@ -98,14 +98,14 @@ prepare_board() {
 			BOARDFAMILY=rk3399
 			;;
 		orangepi5|orangepicm5|orangepicm5-tablet|orangepi5b|orangepi5plus|orangepiaimax|orangepi5pro|orangepi5max|orangepi5ultra|orangepitab|orangepi900)
-			if [[ $BRANCH == next ]]; then
-				amixer -c rockchipes8388 cset name='Output 1 Playback Volume' 32
-				amixer -c rockchipes8388 cset name='Capture Digital Volume' 192
-				amixer -c rockchipes8388 cset name='Mic PGA Volume' 8
+			# Let alsactl restore saved levels or apply the board's first-boot defaults.
+			local alsa_managed=no
+			if [[ $BRANCH == next && -f /usr/share/alsa/init/postinit/50-$BOARD.conf ]]; then
+				alsa_managed=yes
 			fi
 
 			[[ $BOARD =~ orangepi5|orangepi5b ]] && echo host > /sys/kernel/debug/usb/fc000000.usb/mode
-			if [[ $BOARD =~ orangepicm5 ]]; then
+			if [[ $BRANCH != next && $BOARD =~ orangepicm5 ]]; then
 				while true; do
 				        echo "set host!"
 				        echo host > /sys/kernel/debug/usb/fc000000.usb/mode
@@ -129,7 +129,7 @@ prepare_board() {
 			fi
 
 
-			if [[ ${BOARD}x == orangepicm5-tabletx ]]; then
+			if [[ $BRANCH != next && $BOARD == orangepicm5-tablet ]]; then
 				tinymix -D 2 aw87xxx_profile_switch_0 Music
 				tinymix -D 2 aw87xxx_profile_switch_1 Music
 			fi
@@ -144,6 +144,7 @@ prepare_board() {
 
 				for led in "${!led_map[@]}"; do
 					interface=$(ls /sys/class/net/ | grep -E "${led_map[$led]}" | sed -n 1p)
+					[[ -n $interface && -d /sys/class/leds/$led ]] || continue
 					echo netdev > "/sys/class/leds/$led/trigger"
 					echo "$interface" > "/sys/class/leds/$led/device_name"
 					echo 1 > "/sys/class/leds/$led/tx"
@@ -163,7 +164,7 @@ prepare_board() {
 					tinymix -D ${es8388_card} 25 0
 					tinymix -D ${es8388_card} 27 0
 				fi
-			elif [[ $BOARD =~ orangepi5plus|orangepiaimax ]]; then
+			elif [[ $alsa_managed == no && $BOARD =~ orangepi5plus|orangepiaimax ]]; then
 				amixer -c ${es8388_card} cset name='PCM Volume' 190 >/dev/null 2>&1
 				amixer -c ${es8388_card} cset name='Right Mixer Right Playback Switch' off >/dev/null 2>&1
 			fi
@@ -201,16 +202,17 @@ prepare_board() {
 					--baudrate 1500000 --patchram /lib/firmware/ap6275p/BCM4362A2.hcd /dev/ttyS9 &
 			fi
 
-			es8388_card=$(aplay -l | grep "es8388" | cut -d ':' -f 1 | cut -d ' ' -f 2)
-			amixer -c ${es8388_card} cset name='OUT1 Switch' on >/dev/null 2>&1
-			amixer -c ${es8388_card} cset name='ALC Capture NG Switch' 1 >/dev/null 2>&1
-			amixer -c ${es8388_card} cset name='ALC Capture Function' 3 >/dev/null 2>&1
+			if [[ $alsa_managed == no ]]; then
+				es8388_card=$(aplay -l | grep "es8388" | cut -d ':' -f 1 | cut -d ' ' -f 2)
+				amixer -c ${es8388_card} cset name='OUT1 Switch' on >/dev/null 2>&1
+				amixer -c ${es8388_card} cset name='ALC Capture NG Switch' 1 >/dev/null 2>&1
+				amixer -c ${es8388_card} cset name='ALC Capture Function' 3 >/dev/null 2>&1
+				if [[ $BOARD =~ orangepi5pro|orangepicm5-tablet ]]; then
+					tinymix -D ${es8388_card} 37 1
+				fi
+			fi
 
 			if [[ $BOARD =~ orangepi5pro|orangepicm5-tablet ]]; then
-
-				es8388_card=$(aplay -l | grep "es8388" | cut -d ':' -f 1 | cut -d ' ' -f 2)
-				tinymix -D ${es8388_card} 37 1
-
 				rfkill unblock all
 				brcm_patchram_plus --enable_hci --no2bytes --use_baudrate_for_download --tosleep 200000 \
 				        --baudrate 1500000 --patchram /lib/firmware/BCM4345C0.hcd /dev/ttyS9 &

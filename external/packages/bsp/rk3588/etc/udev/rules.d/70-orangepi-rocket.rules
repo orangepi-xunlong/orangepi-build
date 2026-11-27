@@ -1,0 +1,2 @@
+# Grant the active local session access before 73-seat-late.rules applies the ACL.
+SUBSYSTEM=="accel", KERNEL=="accel[0-9]*", SUBSYSTEMS=="platform", KERNELS=="rknn", TAG+="uaccess"

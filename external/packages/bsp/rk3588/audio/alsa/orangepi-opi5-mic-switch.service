@@ -1,0 +1,11 @@
+[Unit]
+Description=Select the headset or onboard microphone on Orange Pi 5 family boards
+After=alsa-restore.service alsa-state.service sound.target
+
+[Service]
+ExecStart=/usr/lib/orangepi/opi5-mic-switch
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

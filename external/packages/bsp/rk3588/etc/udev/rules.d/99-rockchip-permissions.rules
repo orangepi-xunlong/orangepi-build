@@ -19,7 +19,7 @@ KERNEL=="mali*", MODE="0660", GROUP="video"
 # DMA heap devices
 KERNEL=="cma", MODE="0660", GROUP="video"
 KERNEL=="cma-uncached", MODE="0660", GROUP="video"
-KERNEL=="system", MODE="0660", GROUP="video"
+SUBSYSTEM=="dma_heap", KERNEL=="system", MODE="0660", GROUP="video"
 KERNEL=="system-dma32", MODE="0660", GROUP="video"
 KERNEL=="system-uncached", MODE="0660", GROUP="video"
 KERNEL=="system-uncached-dma32", MODE="0660", GROUP="video"

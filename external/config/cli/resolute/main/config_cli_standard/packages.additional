@@ -22,6 +22,7 @@ libfuse2
 libnss-myhostname
 libpam-systemd
 libproc-processtable-perl
+mc
 nfs-common
 ntfs-3g
 pciutils
@@ -33,7 +34,6 @@ rfkill
 screen
 software-properties-common
 stress
-sunxi-tools
 unzip
 vim
 vlan

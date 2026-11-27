@@ -52,6 +52,7 @@ external/cache/sources/wiringOP-Python
 external/cache/sources/rk3588_packages*
 external/cache/sources/rk356x_packages
 external/cache/sources/rk35xx_packages
+external/cache/sources/rk35xx_packages_next
 external/cache/sources/rk3576_packages
 external/cache/sources/rk-rootfs-build*
 external/cache/sources/sun60iw2_packages

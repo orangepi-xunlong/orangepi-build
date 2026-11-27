@@ -17,6 +17,30 @@
 
 
 
+is_resolute_gnome_desktop()
+{
+	[[ $BUILD_DESKTOP/$RELEASE/$DESKTOP_ENVIRONMENT/$DESKTOP_ENVIRONMENT_CONFIG_NAME == yes/resolute/gnome/config_base ]]
+}
+
+extension_prepare_config__resolute_desktop()
+{
+	if is_resolute_gnome_desktop; then
+		DESKTOP_APT_FLAGS_SELECTED=${DESKTOP_APT_FLAGS_SELECTED-recommends}
+		DESKTOP_AUTOLOGIN=no
+		PACKAGE_LIST_DESKTOP_FAMILY=
+		PLYMOUTH=no
+		install_docker=no
+	fi
+
+	if [[ $ARCH != amd64 && $RELEASE == resolute ]]; then
+		if [[ $UBUNTU_MIRROR == ports.ubuntu.com/ ]]; then
+			UBUNTU_MIRROR=${CUSTOM_UBUNTU_MIRROR:-ports.ubuntu.com/ubuntu-ports}
+		elif is_resolute_gnome_desktop && [[ -n $CUSTOM_UBUNTU_MIRROR ]]; then
+			UBUNTU_MIRROR=$CUSTOM_UBUNTU_MIRROR
+		fi
+	fi
+}
+
 create_desktop_package ()
 {
 
@@ -62,6 +86,10 @@ create_desktop_package ()
 	Pre-Depends: ${PACKAGE_LIST_PREDEPENDS//[:space:]+/,}
 	Description: Orange Pi desktop for ${DISTRIBUTION} ${RELEASE}
 	EOF
+
+	if is_resolute_gnome_desktop; then
+		echo 'Depends: ubuntu-desktop-minimal' >> "${destination}/DEBIAN/control"
+	fi
 
 	# Recreating the DEBIAN/postinst file
 	echo "#!/bin/sh -e" > "${destination}/DEBIAN/postinst"
@@ -338,3 +366,42 @@ desktop_postinstall ()
 		printf '%s\n' "${gdm_contents}" > "${gdm_config}" || return 1
 	done
 }
+
+install_ubuntu_desktop_snap_seed() (
+	set -e -o pipefail
+	local root=$1
+	local seed="$EXTER/cache/rootfs/ubuntu-26.04-desktop-arm64-snap-seed"
+	local seed_path=/var/lib/snapd/seed
+	local work staging target
+
+	if [[ ! -d $seed ]]; then
+		work=$(mktemp -d "$root/tmp/.ubuntu-snap-seed.XXXXXXXX")
+		trap 'rm -rf -- "$work" ${staging:+"$staging"}' EXIT
+		target="/tmp/${work##*/}"
+
+		# The empty model path selects snapd's built-in classic model.
+		# Use the target's snap CLI, which is also available in Docker builds.
+		chroot "$root" snap prepare-image --classic --arch=arm64 \
+			--snap=snapd=stable --snap=core24=stable --snap=bare=stable \
+			--snap=firefox=stable/ubuntu-26.04 \
+			--snap=snap-store=2/stable/ubuntu-26.04 \
+			--snap=gnome-46-2404=stable/ubuntu-26.04 \
+			--snap=mesa-2404=stable/ubuntu-26.04 \
+			--snap=gtk-common-themes=stable/ubuntu-26.04 \
+			--snap=snapd-desktop-integration=stable/ubuntu-26.04 \
+			--snap=desktop-security-center=1/stable/ubuntu-26.04 \
+			--snap=prompting-client=1/stable/ubuntu-26.04 \
+			'' "$target"
+		chroot "$root" snap debug validate-seed "$target$seed_path/seed.yaml"
+
+		staging=$(mktemp -d "$EXTER/cache/rootfs/.ubuntu-snap-seed.XXXXXXXX")
+		mv "$work$seed_path" "$staging/seed"
+		mv -nT "$staging/seed" "$seed"
+	fi
+
+	grep -Eq '^[[:space:]]*(-[[:space:]]+)?name: firefox$' "$seed/seed.yaml"
+	grep -Eq '^[[:space:]]*(-[[:space:]]+)?name: snap-store$' "$seed/seed.yaml"
+	install -d "$root$seed_path"
+	cp -a --no-preserve=ownership "$seed/." "$root$seed_path/"
+	chroot "$root" snap debug validate-seed "$seed_path/seed.yaml"
+)

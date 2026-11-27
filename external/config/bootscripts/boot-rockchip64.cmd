@@ -49,6 +49,13 @@ fdt addr ${fdt_addr_r}
 fdt resize 65536
 
 for overlay_file in ${overlays}; do
+	if test "${overlay_prefix}" = "rockchip-rk3588"; then
+		if test "${overlay_file}" = "sata0" || test "${overlay_file}" = "sata2"; then
+			if test -e ${devtype} ${devnum} ${prefix}dtb/rockchip/overlay/${overlay_prefix}-ssd-${overlay_file}.dtbo; then
+				setenv overlay_file "ssd-${overlay_file}"
+			fi
+		fi
+	fi
 	if load ${devtype} ${devnum} ${load_addr} ${prefix}dtb/rockchip/overlay/${overlay_prefix}-${overlay_file}.dtbo; then
 		echo "Applying kernel provided DT overlay ${overlay_prefix}-${overlay_file}.dtbo"
 		fdt apply ${load_addr} || setenv overlay_error "true"

@@ -71,22 +71,32 @@ if [[ $version == "ros2" && $release =~ jammy ]]; then
 
 fi
 
-if [[ $version == "ros2" && $release =~ resolute ]]; then
+if [[ $version == ros2 && $release == resolute ]]; then
+	set -e
+	if ! command -v curl >/dev/null || [[ ! -s /etc/ssl/certs/ca-certificates.crt ]]; then
+		sudo apt-get update
+		sudo apt-get install -y ca-certificates curl
+	fi
 
-	sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /usr/share/keyrings/ros-archive-keyring.gpg
-	echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] ${mirror_url}/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" | sudo tee /etc/apt/sources.list.d/ros2.list
-	sudo apt update
-	sudo apt install -y ros-lyrical-desktop
-	sudo apt install -y ros-dev-tools
-	
-	sudo sh -c 'echo "source /opt/ros/lyrical/setup.bash" >> /root/.bashrc'
-	echo "source /opt/ros/lyrical/setup.bash" >> /home/orangepi/.bashrc
-	
-	source /opt/ros/lyrical/setup.bash
-	ros2 -h
-	
+	workdir=$(mktemp -d)
+	trap 'rm -rf -- "$workdir"' EXIT
+	keyring=/usr/share/keyrings/ros-archive-keyring.gpg
+	arch=$(dpkg --print-architecture)
+	curl -fsSL --retry 3 --retry-all-errors https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
+		-o "$workdir/ros.key"
+	printf 'deb [arch=%s signed-by=%s] %s/ros2/ubuntu %s main\n' "$arch" "$keyring" "$mirror_url" "$release" > "$workdir/ros2.list"
+	sudo install -m644 "$workdir/ros.key" "$keyring"
+	sudo install -m644 "$workdir/ros2.list" /etc/apt/sources.list.d/ros2.list
+
+	sudo apt-get -o APT::Update::Error-Mode=any update
+	sudo apt-get install -y ros-lyrical-desktop ros-dev-tools
+	echo "To use ROS 2 in a Bash session, run: source /opt/ros/lyrical/setup.bash"
 	exit
+fi
 
+if [[ $version == ros2 && $release == trixie ]]; then
+	echo "ROS 2 Lyrical has no official native APT packages for Debian Trixie. Use a ROS 2 container or build from source." >&2
+	exit 1
 fi
 
 echo "Unsupported System!"

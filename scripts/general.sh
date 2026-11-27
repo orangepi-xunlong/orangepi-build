@@ -243,7 +243,7 @@ create_sources_list()
 	EOF
 	;;
 
-	noble)
+	noble|resolute)
 	distro="ubuntu"
 	# Drop deboostrap sources leftovers
 	rm -f "${basedir}/etc/apt/sources.list"

@@ -141,7 +141,15 @@ export -f bootstrap
 create_rootfs_cache()
 {
 
-	local packages_hash=$(get_package_list_hash "$ROOTFSCACHE_VERSION")
+	local cache_version=$ROOTFSCACHE_VERSION
+	if is_resolute_gnome_desktop; then
+		printf -v cache_version '%s\nubuntu-seed=26.04-store\napt-flags=%s\nlocales=%s,zh_CN.UTF-8' \
+			"$cache_version" "${DESKTOP_APT_FLAGS_SELECTED---no-install-recommends}" "$DEST_LANG"
+		if [[ $install_docker == yes ]]; then
+			cache_version+=$'\ndocker=yes'
+		fi
+	fi
+	local packages_hash=$(get_package_list_hash "$cache_version")
 	local cache_type="cli"
 	[[ ${BUILD_DESKTOP} == yes ]] && local cache_type="xfce-desktop"
 	[[ -n ${DESKTOP_ENVIRONMENT} ]] && local cache_type="${DESKTOP_ENVIRONMENT}"
@@ -153,7 +161,9 @@ create_rootfs_cache()
 	if [[ -f $cache_fname && "$ROOT_FS_CREATE_ONLY" != "force" ]]; then
 		local date_diff=$(( ($(date +%s) - $(stat -c %Y $cache_fname)) / 86400 ))
 		display_alert "Extracting $display_name" "$date_diff days old" "info"
-		pv -p -b -r -c -N "[ .... ] $display_name" "$cache_fname" | lz4 -dc | tar xp --xattrs -C $SDCARD/
+		# GNU tar restores only user xattrs by default. Keep executable capabilities from the cache too.
+		pv -p -b -r -c -N "[ .... ] $display_name" "$cache_fname" | lz4 -dc | \
+			tar xp --xattrs --xattrs-include='user.*' --xattrs-include='security.capability' -C "$SDCARD/"
 		[[ $? -ne 0 ]] && rm $cache_fname && exit_with_error "Cache $cache_fname is corrupted and was deleted. Restart."
 		rm $SDCARD/etc/resolv.conf
 		echo "nameserver $NAMESERVER" >> $SDCARD/etc/resolv.conf
@@ -266,11 +276,19 @@ create_rootfs_cache()
 		chmod 755 $SDCARD/sbin/start-stop-daemon
 
 		# stage: configure language and locales
-		display_alert "Configuring locales" "$DEST_LANG" "info"
+		local -a target_locales=("$DEST_LANG")
+		local -a locale_settings=("LANG=$DEST_LANG" "LANGUAGE=$DEST_LANG" "LC_MESSAGES=$DEST_LANG")
+		if is_resolute_gnome_desktop; then
+			target_locales+=(zh_CN.UTF-8)
+			# Initial Setup switches its locale without changing the LANGUAGE environment variable.
+			locale_settings=("LANG=$DEST_LANG" LANGUAGE LC_MESSAGES)
+		fi
+		display_alert "Configuring locales" "${target_locales[*]}" "info"
 
-		[[ -f $SDCARD/etc/locale.gen ]] && sed -i "s/^# $DEST_LANG/$DEST_LANG/" $SDCARD/etc/locale.gen
-		eval 'LC_ALL=C LANG=C chroot $SDCARD /bin/bash -c "locale-gen $DEST_LANG"' ${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'}
-		eval 'LC_ALL=C LANG=C chroot $SDCARD /bin/bash -c "update-locale LANG=$DEST_LANG LANGUAGE=$DEST_LANG LC_MESSAGES=$DEST_LANG"' \
+		[[ -f $SDCARD/etc/locale.gen ]] && sed -i "s/^# $DEST_LANG/$DEST_LANG/" "$SDCARD/etc/locale.gen"
+		eval 'LC_ALL=C LANG=C chroot "$SDCARD" locale-gen "${target_locales[@]}"' \
+			${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'}
+		eval 'LC_ALL=C LANG=C chroot "$SDCARD" update-locale "${locale_settings[@]}"' \
 			${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'}
 
 		if [[ -f $SDCARD/etc/default/console-setup ]]; then
@@ -323,7 +341,7 @@ create_rootfs_cache()
 			${OUTPUT_DIALOG:+' | dialog --backtitle "$backtitle" --progressbox "Installing Orange Pi main packages..." $TTY_Y $TTY_X'} \
 			${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'} ';EVALPIPE=(${PIPESTATUS[@]})'
 
-		[[ ${PIPESTATUS[0]} -ne 0 ]] && exit_with_error "Installation of Orange Pi main packages for ${BRANCH} ${BOARD} ${RELEASE} ${DESKTOP_APPGROUPS_SELECTED} ${DESKTOP_ENVIRONMENT} ${BUILD_MINIMAL} failed"
+		[[ ${EVALPIPE[0]} -ne 0 ]] && exit_with_error "Installation of Orange Pi main packages for ${BRANCH} ${BOARD} ${RELEASE} ${DESKTOP_APPGROUPS_SELECTED} ${DESKTOP_ENVIRONMENT} ${BUILD_MINIMAL} failed"
 
 		if [[ $BUILD_DESKTOP == "yes" ]]; then
 			# FIXME Myy : Are we keeping this only for Desktop users,
@@ -351,7 +369,12 @@ create_rootfs_cache()
 				${OUTPUT_DIALOG:+' | dialog --backtitle "$backtitle" --progressbox "Installing Orange Pi desktop packages..." $TTY_Y $TTY_X'} \
 				${OUTPUT_VERYSILENT:+' >/dev/null 2>/dev/null'} ';EVALPIPE=(${PIPESTATUS[@]})'
 
-			[[ ${PIPESTATUS[0]} -ne 0 ]] && exit_with_error "Installation of Orange Pi desktop packages for ${BRANCH} ${BOARD} ${RELEASE} ${DESKTOP_APPGROUPS_SELECTED} ${DESKTOP_ENVIRONMENT} ${BUILD_MINIMAL} failed"
+			[[ ${EVALPIPE[0]} -ne 0 ]] && exit_with_error "Installation of Orange Pi desktop packages for ${BRANCH} ${BOARD} ${RELEASE} ${DESKTOP_APPGROUPS_SELECTED} ${DESKTOP_ENVIRONMENT} ${BUILD_MINIMAL} failed"
+		fi
+
+		if [[ $ARCH == arm64 ]] && is_resolute_gnome_desktop; then
+			install_ubuntu_desktop_snap_seed "$SDCARD"
+			[[ $? -eq 0 ]] || exit_with_error "Failed to install Ubuntu desktop Snap seed"
 		fi
 
 		install_docker

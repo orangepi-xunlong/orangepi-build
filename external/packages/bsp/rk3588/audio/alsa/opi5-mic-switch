@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+
+case $(tr -d '\000' </proc/device-tree/model) in
+	'Xunlong Orange Pi 5'|'Xunlong Orange Pi 5B'|'Xunlong Orange Pi 5 Pro'|'Xunlong Orange Pi CM5 Tablet')
+		card=rockchipes8388 ;;
+	'Xunlong Orange Pi 5 Plus'|'Xunlong Orange Pi 5 Max'|'Xunlong Orange Pi 5 Ultra')
+		card=Analog ;;
+	*) exit 0 ;;
+esac
+
+jack_control='iface=CARD,name=Headphones Jack'
+adc=
+for device in /sys/bus/iio/devices/iio:device*; do
+	if [[ -r $device/name && $(<"$device/name") == fec10000.adc ]]; then
+		adc=$device
+		break
+	fi
+done
+[[ -n $adc && -r $adc/in_voltage3_raw ]]
+scale=$(<"$adc/in_voltage_scale")
+
+headset_mic() {
+	local sample
+	local -a samples=()
+	for sample in 1 2 3; do
+		read -r sample < "$adc/in_voltage3_raw" || return 1
+		samples+=("$sample")
+		sleep 0.03
+	done
+	# The headset mic contact is measured on SARADC channel 3.
+	printf '%s\n' "${samples[@]}" | awk -v scale="$scale" '
+		int($1 * scale) >= 223 && int($1 * scale) < 1500 { present++ }
+		END { exit (present < 2) }
+	'
+}
+
+update_route() {
+	local jack_state route='Line 2'
+	retry_detection=no
+	jack_state=$(amixer -c "$card" cget "$jack_control")
+	if [[ $jack_state == *': values=on' ]]; then
+		# The mic contact can settle after the headphone jack event.
+		retry_detection=yes
+		if headset_mic; then
+			jack_state=$(amixer -c "$card" cget "$jack_control")
+			if [[ $jack_state == *': values=on' ]]; then
+				route='Line 1'
+				retry_detection=no
+			fi
+		fi
+	fi
+	[[ $route != $capture_route ]] || return 0
+	amixer -q -c "$card" cset 'name=Differential Mux' "$route"
+	# Both differential mic inputs need aligned ADC polarity for mono capture.
+	amixer -q -c "$card" cset 'name=Capture Polarity' 'R Invert'
+	capture_route=$route
+}
+
+stdbuf -oL alsactl monitor "hw:$card" | {
+	# Select the differential path before choosing which pair of inputs to use.
+	amixer -q -c "$card" cset 'name=Left PGA Mux' Differential
+	amixer -q -c "$card" cset 'name=Right PGA Mux' Differential
+	capture_route=
+	sleep 0.2
+	update_route
+	while :; do
+		read_args=(-r)
+		if [[ $retry_detection == yes ]]; then
+			read_args+=(-t 1)
+		fi
+		if IFS= read "${read_args[@]}" event; then
+			case "$event" in
+				*',Headphones Jack,0) '*VALUE*)
+					capture_route=
+					sleep 0.2
+					update_route
+					;;
+			esac
+		elif (( $? > 128 )); then
+			update_route
+		else
+			# Resubscribe if ALSA has removed the card or closed the event stream.
+			exit 1
+		fi
+	done
+}

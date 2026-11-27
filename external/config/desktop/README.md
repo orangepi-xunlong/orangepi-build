@@ -97,6 +97,20 @@ BUILD_DESKTOP="yes" RELEASE="focal" DESKTOP_ENVIRONMENT="superduperde" DESKTOP_E
 
 Then test the resulting image !
 
+### Ubuntu 26.04 GNOME
+
+Use `RELEASE=resolute BUILD_DESKTOP=yes DESKTOP_ENVIRONMENT=gnome` and
+select `config_base`. The normal build installs
+`ubuntu-desktop-minimal` and enables GDM. GNOME Initial Setup guides the
+user through creating their account at first boot.
+The desktop package list installs `snapd` in the target rootfs. ARM64 images
+include Firefox, App Center and their desktop runtime snaps. The build uses
+the target's `snap` to download the snaps and their Snap Store assertions.
+It caches the generated seed in
+`external/cache/rootfs/ubuntu-26.04-desktop-arm64-snap-seed`.
+On Orange Pi 5 the image uses the standard `boot.scr` and
+`orangepiEnv.txt`. Camera and LCD overlays can be selected with `overlays=`.
+
 ### Tips
 
 Keep most complete configuration in latest stable versions (Ubuntu Focal and Ubuntu Buster) and link their sub-components / directories. The same goes for DE. We keep XFCE as a base and others linked to it - where this make sense.

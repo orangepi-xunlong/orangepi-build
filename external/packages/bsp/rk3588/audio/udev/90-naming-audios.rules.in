@@ -1,0 +1,13 @@
+SUBSYSTEM!="sound", GOTO="rk3588_audio_end"
+KERNEL!="card[0-9]*", GOTO="rk3588_audio_end"
+
+ENV{ID_PATH}=="platform-hdmi0-sound", ENV{.RK3588_AUDIO_NAME}="@HDMI0@"
+ENV{ID_PATH}=="platform-hdmi1-sound", ENV{.RK3588_AUDIO_NAME}="@HDMI1@"
+ENV{ID_PATH}=="platform-dp0-sound", ENV{.RK3588_AUDIO_NAME}="@DP0@"
+ENV{ID_PATH}=="platform-hdmiin-sound|platform-hdmi-receiver-sound", ENV{.RK3588_AUDIO_NAME}="HDMI-In Audio"
+ENV{ID_PATH}=="platform-es8388-sound", ENV{.RK3588_AUDIO_NAME}="ES8388 Audio"
+ENV{ID_PATH}=="platform-analog-sound", ATTR{id}=="rockchipes8388", ENV{.RK3588_AUDIO_NAME}="ES8388 Audio"
+ENV{ID_PATH}=="platform-sound", ATTR{id}=="Analog", ENV{.RK3588_AUDIO_NAME}="@ANALOG@"
+
+ENV{.RK3588_AUDIO_NAME}=="?*", ENV{SOUND_FORM_FACTOR}="", ENV{ID_MODEL_FROM_DATABASE}="$env{.RK3588_AUDIO_NAME}", ENV{SOUND_DESCRIPTION}="$env{.RK3588_AUDIO_NAME}"
+LABEL="rk3588_audio_end"

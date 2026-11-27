@@ -69,8 +69,7 @@ elif [[ $BOARDFAMILY == "rockchip-rk3588" ]]; then
 	DDR_BLOB="${DDR_BLOB:=rk35/rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.24_support_dmi_behavior_mode_1.bin}"
 	BL31_BLOB='rk35/rk3588_bl31_v1.56.elf'
 
-	# The 6.18 (next) branch uses mainline TF-A, taken into the tree as a
-	# prebuilt bl31.elf.  legacy/current keep the Rockchip blob from rkbin.
+	# RK3588 next uses a prebuilt mainline TF-A. Vendor kernels use rkbin.
 	# Provenance: external/packages/blobs/rockchip/rk35/README.bl31
 	if [[ $BRANCH == next ]]; then
 		BL31_PATH="$EXTER/packages/blobs/rockchip/rk35/rk3588_bl31_tfa_v2.13.0.elf"

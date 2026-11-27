@@ -30,7 +30,6 @@ rfkill
 screen
 software-properties-common
 stress
-sunxi-tools
 unzip
 vim
 vlan

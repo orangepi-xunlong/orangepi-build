@@ -449,22 +449,24 @@ POST_INSTALL_KERNEL_DEBS
 		linux-u-boot-${BOARD}-${BRANCH} ${CHOSEN_KERNEL/image/dtb}" >> "${DEST}"/${LOG_SUBPATH}/install.log 2>&1
 	fi
 
-	# add orangepi user
-	chroot "${SDCARD}" /bin/bash -c "adduser --quiet --disabled-password --shell /bin/bash --home /home/${OPI_USERNAME} --gecos ${OPI_USERNAME} ${OPI_USERNAME}"
-	chroot "${SDCARD}" /bin/bash -c "(echo ${OPI_PWD};echo ${OPI_PWD};) | passwd "${OPI_USERNAME}" >/dev/null 2>&1"
-	for additionalgroup in sudo netdev audio video disk tty users games dialout plugdev input bluetooth systemd-journal ssh docker; do
-	        chroot "${SDCARD}" /bin/bash -c "usermod -aG ${additionalgroup} ${OPI_USERNAME} 2>/dev/null"
-	done
+	# Ubuntu GNOME Initial Setup creates the first desktop user.
+	if ! is_resolute_gnome_desktop; then
+		chroot "${SDCARD}" /bin/bash -c "adduser --quiet --disabled-password --shell /bin/bash --home /home/${OPI_USERNAME} --gecos ${OPI_USERNAME} ${OPI_USERNAME}"
+		chroot "${SDCARD}" /bin/bash -c "(echo ${OPI_PWD};echo ${OPI_PWD};) | passwd "${OPI_USERNAME}" >/dev/null 2>&1"
+		for additionalgroup in sudo netdev audio video disk tty users games dialout plugdev input bluetooth systemd-journal ssh docker; do
+			chroot "${SDCARD}" /bin/bash -c "usermod -aG ${additionalgroup} ${OPI_USERNAME} 2>/dev/null"
+		done
 
-	# fix for gksu in Xenial
-	touch ${SDCARD}/home/${OPI_USERNAME}/.Xauthority
-	chroot "${SDCARD}" /bin/bash -c "chown ${OPI_USERNAME}:${OPI_USERNAME} /home/${OPI_USERNAME}/.Xauthority"
-	# set up profile sync daemon on desktop systems
-	chroot "${SDCARD}" /bin/bash -c "which psd >/dev/null 2>&1"
-	if [ $? -eq 0 ]; then
-		echo -e "${OPI_USERNAME} ALL=(ALL) NOPASSWD: /usr/bin/psd-overlay-helper" >> ${SDCARD}/etc/sudoers
-		touch ${SDCARD}/home/${OPI_USERNAME}/.activate_psd
-		chroot "${SDCARD}" /bin/bash -c "chown $OPI_USERNAME:$OPI_USERNAME /home/${OPI_USERNAME}/.activate_psd"
+		# fix for gksu in Xenial
+		touch ${SDCARD}/home/${OPI_USERNAME}/.Xauthority
+		chroot "${SDCARD}" /bin/bash -c "chown ${OPI_USERNAME}:${OPI_USERNAME} /home/${OPI_USERNAME}/.Xauthority"
+		# set up profile sync daemon on desktop systems
+		chroot "${SDCARD}" /bin/bash -c "which psd >/dev/null 2>&1"
+		if [ $? -eq 0 ]; then
+			echo -e "${OPI_USERNAME} ALL=(ALL) NOPASSWD: /usr/bin/psd-overlay-helper" >> ${SDCARD}/etc/sudoers
+			touch ${SDCARD}/home/${OPI_USERNAME}/.activate_psd
+			chroot "${SDCARD}" /bin/bash -c "chown $OPI_USERNAME:$OPI_USERNAME /home/${OPI_USERNAME}/.activate_psd"
+		fi
 	fi
 
 	# remove deb files
@@ -792,7 +794,9 @@ install_distribution_specific()
 
 			# by using default lz4 initrd compression leads to corruption, go back to proven method
 			sed -i "s/^COMPRESS=.*/COMPRESS=gzip/" "${SDCARD}"/etc/initramfs-tools/initramfs.conf
-			echo -e "\n[Install]\nWantedBy=multi-user.target" >> "${SDCARD}"/lib/systemd/system/lightdm.service
+			if [[ -f "${SDCARD}/lib/systemd/system/lightdm.service" ]]; then
+				echo -e "\n[Install]\nWantedBy=multi-user.target" >> "${SDCARD}/lib/systemd/system/lightdm.service"
+			fi
 
 			# cleanup motd services and related files
 			chroot "${SDCARD}" /bin/bash -c "systemctl disable  motd-news.service >/dev/null 2>&1"
